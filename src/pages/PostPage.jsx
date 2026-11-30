@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import OSMMap from "../components/OSMMap/OSMMap";
+import { osrmRouteLine } from "../utils/osrm";
 import { formatTime12h } from "../utils/time.js";
 import { setPendingIntent, clearPendingIntent } from "../services/pendingIntent";
 import { scrollAllToTopPersistent } from "../utils/scrollToTop";
@@ -946,7 +947,12 @@ function RouteMap({ fromCoords, toCoords, fromName, toName, compact = false, onR
           onRouteCalculated({ distance: all[0].distance, duration: all[0].duration });
         }
       })
-      .catch(() => { setRoutes([]); /* OSMMap falls back to a straight line */ });
+      .catch(async () => {
+        // Server couldn't reach a router — draw the real road line directly
+        // from the browser (OSRM) so it's not a straight line.
+        const g = await osrmRouteLine([{ lat: fLat, lon: fLon }, { lat: tLat, lon: tLon }]);
+        if (!cancelled) setRoutes(g ? [{ distance: "", duration: "", summary: "", line: g }] : []);
+      });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [haveCoords, fLat, fLon, tLat, tLon]);

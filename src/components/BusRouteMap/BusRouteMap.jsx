@@ -10,6 +10,7 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
 import OSMMap from "../OSMMap/OSMMap";
+import { osrmRouteLine } from "../../utils/osrm";
 
 const API_BASE = import.meta.env.VITE_APP_URL || "https://travelmate-backend-dzpq.onrender.com";
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
@@ -81,17 +82,24 @@ export default function BusRouteMap({ route, height = 320 }) {
       setResolving(false);
 
       // Draw the ACTUAL road route that passes THROUGH every stop in order
-      // (From → stop1 → … → To) via the multi-waypoint OSRM endpoint — not a
-      // straight line, and not just first→last.
+      // (From → stop1 → … → To). Try our server first (cached); if it can't
+      // reach a routing engine, fall back to calling OSRM directly from the
+      // browser so the road route still shows. Only a total failure leaves the
+      // straight-line connection.
       if (resolved.length >= 2) {
+        const pathPoints = resolved.map((p) => ({ lat: p.lat, lon: p.lon }));
+        let drawn = false;
         try {
-          const { data } = await axios.post(`${API_BASE}/api/route-path`, {
-            points: resolved.map((p) => ({ lat: p.lat, lon: p.lon })),
-          }, { timeout: 20000 });
+          const { data } = await axios.post(`${API_BASE}/api/route-path`, { points: pathPoints }, { timeout: 20000 });
           if (!cancelled && data && Array.isArray(data.geometry) && data.geometry.length > 1) {
             setLine(data.geometry.map((c) => [c[1], c[0]]));
+            drawn = true;
           }
-        } catch { /* OSMMap connects the points with a straight line as a last resort */ }
+        } catch { /* fall through to the direct client call */ }
+        if (!drawn && !cancelled) {
+          const g = await osrmRouteLine(pathPoints); // already [[lat,lon],...]
+          if (g && !cancelled) setLine(g);
+        }
       }
     })();
     return () => { cancelled = true; };
