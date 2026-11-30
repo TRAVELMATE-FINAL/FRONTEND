@@ -98,18 +98,27 @@ export default function BusRouteMap({ route, height = 320 }) {
       // straight-line connection.
       if (deduped.length >= 2) {
         const pathPoints = deduped.map((p) => ({ lat: p.lat, lon: p.lon }));
-        let drawn = false;
-        try {
-          const { data } = await axios.post(`${API_BASE}/api/route-path`, { points: pathPoints }, { timeout: 20000 });
-          if (!cancelled && data && Array.isArray(data.geometry) && data.geometry.length > 1) {
-            setLine(data.geometry.map((c) => [c[1], c[0]]));
-            drawn = true;
-          }
-        } catch { /* fall through to the direct client call */ }
-        if (!drawn && !cancelled) {
-          const g = await osrmRouteLine(pathPoints); // already [[lat,lon],...]
-          if (g && !cancelled) setLine(g);
-        }
+        const straight = deduped.map((p) => [p.lat, p.lon]); // last-resort connector
+
+        // Fetch the road geometry from BOTH sources at once (our server, which
+        // caches, and a direct browser OSRM call). Whichever returns a valid road
+        // route first wins — so a slow or failing server on mobile networks can't
+        // leave the map without a line. If neither returns (both timed out / were
+        // blocked), fall back to a straight connector so a line ALWAYS shows.
+        const serverRoad = axios
+          .post(`${API_BASE}/api/route-path`, { points: pathPoints }, { timeout: 15000 })
+          .then(({ data }) =>
+            data && Array.isArray(data.geometry) && data.geometry.length > 1
+              ? data.geometry.map((c) => [c[1], c[0]])
+              : null
+          )
+          .catch(() => null);
+        const clientRoad = osrmRouteLine(pathPoints).catch(() => null); // [[lat,lon],...] | null
+
+        let road = await serverRoad;
+        if (!road) road = await clientRoad;
+        if (cancelled) return;
+        setLine(road && road.length > 1 ? road : straight);
       }
     })();
     return () => { cancelled = true; };
