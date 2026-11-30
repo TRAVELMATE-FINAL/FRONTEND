@@ -71,6 +71,10 @@ export default function OSMMap({
           tap: interactive,
           touchZoom: interactive,
           attributionControl: true,
+          // Canvas renderer repaints the route line on every resize/move, so the
+          // polyline can't get clipped by a stale SVG viewport and stay hidden
+          // until the user enters fullscreen.
+          preferCanvas: true,
         });
         L.tileLayer(OSM_URL, { maxZoom: 19, attribution: OSM_ATTR }).addTo(map);
         map.setView([13.0827, 80.2707], 11); // Chennai default until points load
@@ -163,7 +167,22 @@ export default function OSMMap({
     }
   };
 
-  useEffect(() => { drawAll(); /* eslint-disable-next-line */ }, [ptsKey, lineKey]);
+  // Redraw whenever points/line change. The route line is an SVG path, and
+  // Leaflet sizes its SVG renderer from the container — if the geometry arrives
+  // AFTER the map first laid out (common on slower networks), the path can be
+  // clipped by a stale renderer size and stay invisible until something forces a
+  // resize (e.g. entering fullscreen). So after each redraw we re-run
+  // invalidateSize a few times to repaint the line without any user action.
+  useEffect(() => {
+    drawAll();
+    const m = mapRef.current;
+    if (m) {
+      [0, 120, 300, 600].forEach((ms) =>
+        setTimeout(() => { try { m.invalidateSize(false); } catch (_e) {} }, ms)
+      );
+    }
+    /* eslint-disable-next-line */
+  }, [ptsKey, lineKey]);
 
   // ── Live moving marker (live tracking): create once, then move it. ──
   useEffect(() => {
