@@ -1,11 +1,14 @@
 // components/RideMap/RideMap.jsx
 // Route preview for a ride card / detail — keyless (OpenStreetMap via OSMMap).
-// Draws the REAL road route through From → stops → To. The geometry comes from
-// our server (/api/route-path, cached) with a direct-from-browser OSRM fallback,
-// so a slow/failing server on mobile can't leave the map without a line; a
-// straight connector is the final fallback so a line ALWAYS shows. Distance /
-// duration come from /api/route. Expects `ride` with fromLat/fromLon/toLat/toLon
-// (+ optional stops[]). The expand/fullscreen here is provided by MapModal, so
+// Draws the REAL road route through From → stops → To.
+//
+// Coordinates are resolved robustly so the preview is almost never "unavailable":
+//   1. use the stored lat/lon when they're a valid India point,
+//   2. auto-correct lat/lon that were saved SWAPPED,
+//   3. otherwise GEOCODE the place name via our server (/api/geocode), cached.
+// The road geometry comes from our server (/api/route-path, cached) with a
+// direct-from-browser OSRM fallback and a straight connector as a last resort,
+// so a line always shows. The expand/fullscreen here is provided by MapModal, so
 // OSMMap's own fullscreen button is hidden (showFullscreen={false}).
 
 import { useEffect, useState } from "react";
@@ -16,96 +19,126 @@ import "./RideMap.css";
 
 const API_BASE = import.meta.env.VITE_APP_URL || "https://travelmate-backend-dzpq.onrender.com";
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
-// Plausible India bounds.
 const inIndia = (la, lo) => la != null && lo != null && la >= 6 && la <= 37 && lo >= 68 && lo <= 98;
-// Return a valid {lat,lon} in India, auto-correcting lat/lon that were stored
-// swapped (a common data issue that otherwise sends the line into the sea or
-// makes the preview look unavailable). null when the point can't be salvaged.
+
+// Valid {lat,lon} in India, auto-correcting swapped lat/lon. null if unusable.
 const fixCoord = (la, lo) => {
   la = num(la); lo = num(lo);
   if (inIndia(la, lo)) return { lat: la, lon: lo };
-  if (inIndia(lo, la)) return { lat: lo, lon: la }; // swapped → correct it
+  if (inIndia(lo, la)) return { lat: lo, lon: la };
   return null;
 };
 
-export default function RideMap({ ride, interactive = false }) {
-  const fromPt = fixCoord(ride?.fromLat, ride?.fromLon);
-  const toPt = fixCoord(ride?.toLat, ride?.toLon);
-  const haveCoords = !!fromPt && !!toPt;
+// ── Geocode cache (memory + localStorage) so a place name is looked up once. ──
+const geoMem = new Map();
+function geoGet(name) {
+  const k = "vgeo:" + String(name).toLowerCase();
+  if (geoMem.has(k)) return geoMem.get(k);
+  try { const r = localStorage.getItem(k); if (r) { const v = JSON.parse(r); geoMem.set(k, v); return v; } } catch {}
+  return undefined;
+}
+function geoSet(name, v) {
+  const k = "vgeo:" + String(name).toLowerCase();
+  geoMem.set(k, v);
+  try { localStorage.setItem(k, JSON.stringify(v)); } catch {}
+}
+async function geocodeName(name) {
+  if (!name) return null;
+  const cached = geoGet(name);
+  if (cached !== undefined) return cached; // may be null (known-not-found)
+  try {
+    const { data } = await axios.get(`${API_BASE}/api/geocode`, {
+      params: { q: `${name}, Chennai, Tamil Nadu, India` }, timeout: 9000,
+    });
+    const v = inIndia(num(data?.lat), num(data?.lon)) ? { lat: num(data.lat), lon: num(data.lon) } : null;
+    geoSet(name, v);
+    return v;
+  } catch {
+    return null; // don't cache transient errors
+  }
+}
 
+export default function RideMap({ ride, interactive = false }) {
+  const [points, setPoints] = useState([]);
   const [line, setLine] = useState(null);
+  const [resolving, setResolving] = useState(true);
   const [info, setInfo] = useState({ distance: ride?.distance || "", duration: ride?.duration || "" });
 
-  // Valid stop points in travel order (swapped coords auto-corrected).
-  const stops = Array.isArray(ride?.stops)
-    ? ride.stops
-        .map((s) => ({ ...fixCoord(s?.lat, s?.lon), title: (s && s.name) || "" }))
-        .filter((s) => s.lat != null && s.lon != null)
-    : [];
-
-  const points = haveCoords
-    ? [
-        { lat: fromPt.lat, lon: fromPt.lon, label: "A", color: "#22c55e", title: ride?.from || "Start" },
-        ...stops.map((s) => ({ ...s, color: "#7c3aed" })),
-        { lat: toPt.lat, lon: toPt.lon, label: "B", color: "#ef4444", title: ride?.to || "Destination" },
-      ]
-    : [];
-
-  // Key so the routing effect only re-runs when the actual coordinates change.
-  const ptsKey = JSON.stringify(points.map((p) => [p.lat, p.lon]));
+  // Serialise the ride's route inputs so the effect only re-runs on a change.
+  const rideKey = JSON.stringify({
+    f: [ride?.from, ride?.fromLat, ride?.fromLon],
+    t: [ride?.to, ride?.toLat, ride?.toLon],
+    s: (ride?.stops || []).map((s) => [s?.name, s?.lat, s?.lon]),
+  });
 
   useEffect(() => {
-    if (!haveCoords) return;
     let cancelled = false;
-
-    // Drop consecutive near-identical points (OSRM rejects repeated waypoints).
-    const deduped = [];
-    for (const p of points) {
-      const prev = deduped[deduped.length - 1];
-      if (prev && Math.abs(prev.lat - p.lat) < 0.0005 && Math.abs(prev.lon - p.lon) < 0.0005) continue;
-      deduped.push(p);
-    }
-    const pathPoints = deduped.map((p) => ({ lat: p.lat, lon: p.lon }));
-    const straight = deduped.map((p) => [p.lat, p.lon]);
-
     (async () => {
-      // Road geometry through ALL points — server + client at once, first valid
-      // road route wins; straight connector only if both fail.
-      const serverRoad = axios
-        .post(`${API_BASE}/api/route-path`, { points: pathPoints }, { timeout: 15000 })
-        .then(({ data }) =>
-          data && Array.isArray(data.geometry) && data.geometry.length > 1
-            ? data.geometry.map((c) => [c[1], c[0]])
-            : null
-        )
-        .catch(() => null);
-      const clientRoad = osrmRouteLine(pathPoints).catch(() => null);
+      setResolving(true);
 
-      let road = await serverRoad;
-      if (!road) road = await clientRoad;
+      // Ordered sequence with names + (optional) stored coords.
+      const seq = [
+        { name: ride?.from, lat: ride?.fromLat, lon: ride?.fromLon, color: "#22c55e", label: "A", title: ride?.from || "Start" },
+        ...((ride?.stops || []).map((s) => ({ name: s?.name, lat: s?.lat, lon: s?.lon, color: "#7c3aed", title: (s && s.name) || "" }))),
+        { name: ride?.to, lat: ride?.toLat, lon: ride?.toLon, color: "#ef4444", label: "B", title: ride?.to || "Destination" },
+      ].filter((p) => p.name || (num(p.lat) != null && num(p.lon) != null));
+
+      const resolved = [];
+      for (const p of seq) {
+        let pt = fixCoord(p.lat, p.lon);
+        if (!pt && p.name) pt = await geocodeName(p.name); // cached; sequential
+        if (pt) resolved.push({ ...p, lat: pt.lat, lon: pt.lon });
+      }
       if (cancelled) return;
-      setLine(road && road.length > 1 ? road : straight);
+
+      // Drop consecutive near-identical points (OSRM rejects repeated waypoints).
+      const deduped = [];
+      for (const p of resolved) {
+        const prev = deduped[deduped.length - 1];
+        if (prev && Math.abs(prev.lat - p.lat) < 0.0005 && Math.abs(prev.lon - p.lon) < 0.0005) continue;
+        deduped.push(p);
+      }
+      setPoints(deduped);
+      setResolving(false);
+
+      if (deduped.length >= 2) {
+        const pathPoints = deduped.map((p) => ({ lat: p.lat, lon: p.lon }));
+        const straight = deduped.map((p) => [p.lat, p.lon]);
+
+        const serverRoad = axios
+          .post(`${API_BASE}/api/route-path`, { points: pathPoints }, { timeout: 15000 })
+          .then(({ data }) =>
+            data && Array.isArray(data.geometry) && data.geometry.length > 1
+              ? data.geometry.map((c) => [c[1], c[0]])
+              : null
+          )
+          .catch(() => null);
+        const clientRoad = osrmRouteLine(pathPoints).catch(() => null);
+
+        let road = await serverRoad;
+        if (!road) road = await clientRoad;
+        if (cancelled) return;
+        setLine(road && road.length > 1 ? road : straight);
+
+        // Distance / duration overlay (first → last).
+        const a = deduped[0], b = deduped[deduped.length - 1];
+        axios
+          .get(`${API_BASE}/api/route`, {
+            params: { fromLat: a.lat, fromLng: a.lon, toLat: b.lat, toLng: b.lon },
+            timeout: 9000,
+          })
+          .then(({ data }) => {
+            if (cancelled || !data) return;
+            if (data.distance || data.duration) setInfo({ distance: data.distance || "", duration: data.duration || "" });
+          })
+          .catch(() => {});
+      }
     })();
-
-    // Distance / duration overlay (from → to) — independent of the line.
-    axios
-      .get(`${API_BASE}/api/route`, {
-        params: { fromLat: fromPt.lat, fromLng: fromPt.lon, toLat: toPt.lat, toLng: toPt.lon },
-        timeout: 9000,
-      })
-      .then(({ data }) => {
-        if (cancelled || !data) return;
-        if (data.distance || data.duration) {
-          setInfo({ distance: data.distance || "", duration: data.duration || "" });
-        }
-      })
-      .catch(() => {});
-
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [haveCoords, ptsKey]);
+  }, [rideKey]);
 
-  if (!haveCoords) {
+  if (!resolving && points.length < 2) {
     return (
       <div className="ridemap ridemap--empty">
         <div className="ridemap__empty-text">Route preview unavailable</div>
