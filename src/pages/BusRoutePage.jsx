@@ -10,6 +10,7 @@ import { useNavigate } from "react-router-dom";
 import Header from "../components/Header/Header.jsx";
 import Footer from "../components/Footer/Footer.jsx";
 import BusRouteMap from "../components/BusRouteMap/BusRouteMap.jsx";
+import BusStopSelect from "../components/BusStopSelect/BusStopSelect.jsx";
 
 const API_BASE =
   import.meta.env.VITE_APP_URL || "https://travelmate-backend-dzpq.onrender.com";
@@ -81,8 +82,8 @@ export default function BusRoutePage() {
   };
 
   // Search all buses that pass through a given stop / area.
-  const searchByStop = async () => {
-    const q = query.trim();
+  const searchByStop = async (qArg) => {
+    const q = String(qArg != null ? qArg : query).trim();
     setError("");
     if (q.length < 2) { setError("Enter at least 2 letters of a stop or area."); return; }
     setLoading(true);
@@ -182,20 +183,29 @@ export default function BusRoutePage() {
         </div>
 
         {/* Search */}
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <input
-            type="text"
-            inputMode="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") search(); }}
-            placeholder={mode === "stop" ? "Enter a stop or area (e.g. Adyar, Tambaram)" : "Enter bus number (e.g. 138, TN 47 N)"}
-            style={{
-              flex: "1 1 220px", minWidth: 0, height: 50, padding: "0 16px",
-              border: "1px solid #e2e8f0", borderRadius: 12, fontSize: 15,
-              background: "#fff", outline: "none", color: "#111827", boxSizing: "border-box",
-            }}
-          />
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-start" }}>
+          {mode === "stop" ? (
+            <BusStopSelect
+              value={query}
+              onChange={setQuery}
+              onSelect={(name) => { setQuery(name); searchByStop(name); }}
+              placeholder="Select or type a Chennai stop / area"
+            />
+          ) : (
+            <input
+              type="text"
+              inputMode="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") search(); }}
+              placeholder="Enter bus number (e.g. 138, TN 47 N)"
+              style={{
+                flex: "1 1 220px", minWidth: 0, height: 50, padding: "0 16px",
+                border: "1px solid #e2e8f0", borderRadius: 12, fontSize: 16,
+                background: "#fff", outline: "none", color: "#111827", boxSizing: "border-box",
+              }}
+            />
+          )}
           <button
             type="button"
             onClick={search}
