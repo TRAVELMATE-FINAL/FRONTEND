@@ -180,9 +180,14 @@ const PostedRideCard = ({ ride, driverName, driverPhoto, onEdit, onDelete, onCom
               Cancelled
             </span>
           )}
-          {rideStatus === "active" && (
-            <span style={{ fontSize: 11, fontWeight: 700, color: "#854d0e", background: "#fef9c3", borderRadius: 6, padding: "2px 7px" }}>
-              ● Active
+          {(rideStatus === "upcoming" || rideStatus === "active" || rideStatus === "scheduled") && (
+            <span style={{ fontSize: 11, fontWeight: 700, color: "#1e40af", background: "#dbeafe", borderRadius: 6, padding: "2px 7px" }}>
+              Upcoming
+            </span>
+          )}
+          {rideStatus === "expired" && (
+            <span style={{ fontSize: 11, fontWeight: 700, color: "#6b7280", background: "#f3f4f6", borderRadius: 6, padding: "2px 7px" }}>
+              Expired
             </span>
           )}
         </div>

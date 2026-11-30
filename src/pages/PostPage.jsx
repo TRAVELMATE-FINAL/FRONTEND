@@ -1183,11 +1183,20 @@ function PostRidePage({ form, setForm, onPublish, publishing, error, onBack }) {
             }}>Color</label>
             <input
               type="text"
+              list="vehicle-color-options"
               style={boxedInput}
-              placeholder="Enter Colour"
+              placeholder="Choose or type a colour"
               value={form.vehicleColor}
               onChange={(e) => setForm((f) => ({ ...f, vehicleColor: e.target.value }))}
             />
+            <datalist id="vehicle-color-options">
+              {["White","Black","Silver","Grey","Blue","Red","Brown","Green","Maroon","Orange","Yellow","Beige","Gold","Dark Blue","Sky Blue"].map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+            <div style={{ fontSize: 11, color: "#9ca3af", marginTop: 5 }}>
+              Pick from the list or type your vehicle’s colour.
+            </div>
           </div>
 
           {/* Vehicle Name */}
@@ -1198,11 +1207,23 @@ function PostRidePage({ form, setForm, onPublish, publishing, error, onBack }) {
             }}>Vehicle Name</label>
             <input
               type="text"
+              list="vehicle-name-options"
               style={boxedInput}
-              placeholder="Enter Name"
+              placeholder={form.vehicleType === "Bike" ? "Choose or type your bike model" : "Choose or type your car model"}
               value={form.vehicleName}
               onChange={(e) => setForm((f) => ({ ...f, vehicleName: e.target.value }))}
             />
+            <datalist id="vehicle-name-options">
+              {(form.vehicleType === "Bike"
+                ? ["Honda Activa","TVS Jupiter","Hero Splendor","Bajaj Pulsar","Royal Enfield Classic 350","Yamaha FZ","TVS Apache","Suzuki Access","Honda Shine","Hero HF Deluxe","Ola S1","Ather 450"]
+                : ["Maruti Swift","Maruti Dzire","Maruti Baleno","Hyundai i20","Hyundai Creta","Honda City","Honda Amaze","Toyota Innova","Toyota Etios","Tata Nexon","Tata Tiago","Kia Seltos","Mahindra XUV","Ford Ecosport"]
+              ).map((v) => (
+                <option key={v} value={v} />
+              ))}
+            </datalist>
+            <div style={{ fontSize: 11, color: "#9ca3af", marginTop: 5 }}>
+              Suggestions match your selected {form.vehicleType === "Bike" ? "bike" : "car"} — or type any model.
+            </div>
           </div>
 
           {/* Number Plate */}
@@ -1280,8 +1301,11 @@ function PostRidePage({ form, setForm, onPublish, publishing, error, onBack }) {
                 type="number"
                 value={form.farePerSeat}
                 min={0}
-                placeholder="0"
-                onChange={(e) => setForm((f) => ({ ...f, farePerSeat: Math.max(0, Number(e.target.value) || 0) }))}
+                placeholder="Enter amount"
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setForm((f) => ({ ...f, farePerSeat: v === "" ? "" : Math.max(0, Number(v) || 0) }));
+                }}
                 style={{
                   flex: 1, border: "none", outline: "none",
                   padding: "13px 16px 13px 6px",
@@ -1424,7 +1448,7 @@ export default function TravelMatePost({ embedded = false } = {}) {
     date: "", time: "", gender: "Male",
     stops: [],
     vehicleType: "Car", vehicleColor: "", vehicleName: "", plateNumber: "",
-    seats: 1, farePerSeat: 0, notes: "",
+    seats: 1, farePerSeat: "", notes: "",
     liveTracking: false, // set by mode: true in live mode (?live=1), else false
     // Live Ride sub-mode: "instant" (start & track now) | "scheduled" (post for
     // a later date/time; tracking starts manually at journey time). Only used in

@@ -14,7 +14,7 @@
 //
 // It renders its own sized box; parents just place it.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { loadLeaflet } from "../../utils/leaflet";
 
 const OSM_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
@@ -33,6 +33,9 @@ export default function OSMMap({
   height = 320,
   interactive = false,
   lineColor = "#7c3aed",
+  connectPoints = true, // when false, don't draw a straight connector between
+                        // markers — only the real road `line` is drawn (avoids a
+                        // misleading straight line before road geometry loads)
 }) {
   const boxRef = useRef(null);
   const mapRef = useRef(null);
@@ -40,6 +43,7 @@ export default function OSMMap({
   const liveMarkerRef = useRef(null);
   const LRef = useRef(null);
   const roRef = useRef(null);
+  const [full, setFull] = useState(false); // fullscreen (mobile + desktop)
 
   // Clean, valid points (lat/lon present AND within India — drops swapped/garbage).
   const pts = (points || [])
@@ -106,10 +110,13 @@ export default function OSMMap({
 
     const latlngs = [];
 
-    // Route line: use the provided geometry, else connect the points in order.
+    // Route line: use the provided road geometry. If none is given, connect the
+    // points in order ONLY when connectPoints is true — otherwise draw no line
+    // (so a map awaiting its real road route never shows a misleading straight
+    // line through the stops).
     const path = Array.isArray(line) && line.length
       ? line.map((c) => [num(c[0]), num(c[1])]).filter((c) => c[0] != null && c[1] != null)
-      : pts.map((p) => [p.lat, p.lon]);
+      : (connectPoints ? pts.map((p) => [p.lat, p.lon]) : []);
     if (path.length >= 2) {
       const poly = L.polyline(path, { color: lineColor, weight: 4, opacity: 0.9 }).addTo(map);
       layersRef.current.push(poly);
@@ -176,17 +183,97 @@ export default function OSMMap({
     }
   }, [live && live.lat, live && live.lon]);
 
+  // ── Fullscreen (works on mobile + desktop): the wrapper goes position:fixed
+  // over the whole viewport. We enable pan/zoom gestures while expanded (even if
+  // the inline map was a static preview), lock body scroll, support the Esc key,
+  // and recompute Leaflet's size so tiles fill the new area.
+  useEffect(() => {
+    const map = mapRef.current;
+    // Enable/disable gestures to match the current view.
+    const on = full || interactive;
+    if (map) {
+      const set = (handler, enable) => { try { enable ? handler.enable() : handler.disable(); } catch (_e) {} };
+      set(map.dragging, on);
+      set(map.scrollWheelZoom, on);
+      set(map.doubleClickZoom, on);
+      set(map.touchZoom, on);
+      set(map.boxZoom, on);
+      set(map.keyboard, on);
+      try {
+        if (full && !map.zoomControl?._map) map.zoomControl?.addTo(map);
+      } catch (_e) {}
+    }
+    // Body scroll lock while fullscreen.
+    let prevOverflow;
+    if (full && typeof document !== "undefined") {
+      prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+    }
+    // Esc to exit.
+    const onKey = (e) => { if (e.key === "Escape") setFull(false); };
+    if (full) document.addEventListener("keydown", onKey);
+    // Recompute size + refit a few times as the layout settles.
+    const refit = () => {
+      if (!mapRef.current) return;
+      try { mapRef.current.invalidateSize(false); } catch (_e) {}
+      drawAll();
+    };
+    [0, 120, 300, 550].forEach((ms) => setTimeout(refit, ms));
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      if (full && typeof document !== "undefined") document.body.style.overflow = prevOverflow || "";
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [full]);
+
+  const wrapStyle = full
+    ? { position: "fixed", inset: 0, zIndex: 100000, borderRadius: 0, background: "#eef2f7" }
+    : { position: "relative", width: "100%", height, background: "#eef2f7", borderRadius: 14 };
+
+  const btnLabel = full ? "✕ Close map" : "⛶ Fullscreen";
+
   return (
-    <div
-      ref={boxRef}
-      style={{
-        width: "100%",
-        height,
-        borderRadius: 14,
-        overflow: "hidden",
-        border: "1px solid #e5e7eb",
-        background: "#eef2f7",
-      }}
-    />
+    <div style={wrapStyle}>
+      <div
+        ref={boxRef}
+        style={{
+          position: "absolute",
+          inset: 0,
+          width: "100%",
+          height: "100%",
+          borderRadius: full ? 0 : 14,
+          overflow: "hidden",
+          border: full ? "none" : "1px solid #e5e7eb",
+          background: "#eef2f7",
+        }}
+      />
+      <button
+        type="button"
+        onClick={() => setFull((v) => !v)}
+        aria-label={full ? "Close fullscreen map" : "Open map in fullscreen"}
+        style={{
+          position: "absolute",
+          top: 10,
+          right: 10,
+          zIndex: 1000,
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 6,
+          background: "#fff",
+          color: "#111827",
+          border: "1px solid #d7dbe7",
+          borderRadius: 10,
+          padding: "7px 11px",
+          fontSize: 13,
+          fontWeight: 700,
+          lineHeight: 1,
+          cursor: "pointer",
+          boxShadow: "0 2px 8px rgba(15,15,46,0.18)",
+          WebkitTapHighlightColor: "transparent",
+        }}
+      >
+        {btnLabel}
+      </button>
+    </div>
   );
 }

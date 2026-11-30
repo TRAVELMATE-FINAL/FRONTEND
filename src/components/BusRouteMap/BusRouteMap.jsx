@@ -123,5 +123,5 @@ export default function BusRouteMap({ route, height = 320 }) {
     );
   }
 
-  return <OSMMap points={points} line={line} height={height} interactive lineColor="#7c3aed" />;
+  return <OSMMap points={points} line={line} height={height} interactive lineColor="#7c3aed" connectPoints={false} />;
 }
