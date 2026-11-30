@@ -80,17 +80,18 @@ export default function BusRouteMap({ route, height = 320 }) {
       setPoints(resolved);
       setResolving(false);
 
-      // Draw the real driving line between the first and last resolved points.
+      // Draw the ACTUAL road route that passes THROUGH every stop in order
+      // (From → stop1 → … → To) via the multi-waypoint OSRM endpoint — not a
+      // straight line, and not just first→last.
       if (resolved.length >= 2) {
-        const a = resolved[0], b = resolved[resolved.length - 1];
         try {
-          const { data } = await axios.get(`${API_BASE}/api/route`, {
-            params: { fromLat: a.lat, fromLng: a.lon, toLat: b.lat, toLng: b.lon }, timeout: 9000,
-          });
+          const { data } = await axios.post(`${API_BASE}/api/route-path`, {
+            points: resolved.map((p) => ({ lat: p.lat, lon: p.lon })),
+          }, { timeout: 20000 });
           if (!cancelled && data && Array.isArray(data.geometry) && data.geometry.length > 1) {
             setLine(data.geometry.map((c) => [c[1], c[0]]));
           }
-        } catch { /* OSMMap connects the points with a straight line */ }
+        } catch { /* OSMMap connects the points with a straight line as a last resort */ }
       }
     })();
     return () => { cancelled = true; };

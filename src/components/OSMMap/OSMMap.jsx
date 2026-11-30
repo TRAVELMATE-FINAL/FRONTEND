@@ -116,20 +116,32 @@ export default function OSMMap({
       path.forEach((c) => latlngs.push(c));
     }
 
-    // Markers (A = green start, B = red end, intermediate = purple dots).
+    // Markers: start = green, intermediate = numbered purple pins, end = red.
+    // Clicking a marker shows the stop name (popup); hover shows a tooltip.
+    let interN = 0;
     pts.forEach((p, i) => {
       const isStart = i === 0;
       const isEnd = i === pts.length - 1;
-      const color = p.color || (isStart ? "#22c55e" : isEnd ? "#ef4444" : "#7c3aed");
-      const big = isStart || isEnd;
-      const m = L.circleMarker([p.lat, p.lon], {
-        radius: big ? 8 : 6,
-        color: "#fff",
-        weight: 2,
-        fillColor: color,
-        fillOpacity: 1,
-      }).addTo(map);
-      if (p.title) m.bindTooltip(String(p.title), { direction: "top", offset: [0, -6] });
+      let color, label;
+      if (isStart) { color = p.color || "#22c55e"; label = ""; }
+      else if (isEnd) { color = p.color || "#ef4444"; label = ""; }
+      else { interN += 1; color = p.color || "#7c3aed"; label = String(interN); }
+      const size = label ? 24 : 18;
+      const icon = L.divIcon({
+        className: "osm-pin",
+        html:
+          `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${color};` +
+          `color:#fff;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);` +
+          `display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;` +
+          `font-family:inherit;">${label}</div>`,
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2],
+      });
+      const m = L.marker([p.lat, p.lon], { icon }).addTo(map);
+      if (p.title) {
+        m.bindTooltip(String(p.title), { direction: "top", offset: [0, -10] });
+        m.bindPopup(String(p.title));
+      }
       layersRef.current.push(m);
       latlngs.push([p.lat, p.lon]);
     });
