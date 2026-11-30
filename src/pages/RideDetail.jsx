@@ -668,46 +668,41 @@ export default function RideDetailsPage() {
                 Vehicle Details
               </h2>
 
-              {/* Row 1 */}
-              <div style={{
-                display: "grid", gridTemplateColumns: "1fr 1fr",
-                borderBottom: "1px solid #f3f4f6", paddingBottom: 18, marginBottom: 18,
-                gap: 16,
-              }}>
-                <div>
-                  <p style={{ fontSize: 13, fontWeight: 600, color: "#374151", margin: "0 0 5px" }}>Vehicle</p>
-                  <p style={{ fontSize: 14, color: "#6b7280", margin: 0 }}>{ride.vehicleModel || "—"}</p>
-                </div>
-                <div style={{ textAlign: "right" }}>
-                  <p style={{ fontSize: 13, fontWeight: 600, color: "#374151", margin: "0 0 5px" }}>Color</p>
-                  <p style={{ fontSize: 14, color: "#6b7280", margin: 0 }}>{ride.vehicleColor || "—"}</p>
-                </div>
-              </div>
+              {(() => {
+                // The vehicle registration is revealed by the backend to the
+                // ride's OWNER (always) and to a PAID passenger. Prefer the
+                // owner/paid value the API returns (ride.plateNumber); fall back
+                // to the rider's own confirmed request; otherwise show Locked.
+                const plate = ride.plateNumber || (myReq?.paymentStatus === "paid" ? myReq?.vehicle?.number : "") || "";
+                const plateUnlocked = !!plate || isOwnRide || myReq?.paymentStatus === "paid";
+                const cell = (label, value, locked) => (
+                  <div style={{ minWidth: 0 }}>
+                    <p style={{ fontSize: 12.5, fontWeight: 600, color: "#6b7280", margin: "0 0 4px", textTransform: "uppercase", letterSpacing: "0.03em" }}>{label}</p>
+                    <p style={{ fontSize: 15, fontWeight: 600, color: locked ? "#9ca3af" : "#111827", margin: 0, wordBreak: "break-word" }}>{value}</p>
+                  </div>
+                );
+                return (
+                  <>
+                    {/* Clean 2×2 definition grid, all left-aligned */}
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", rowGap: 18, columnGap: 24 }}>
+                      {cell("Vehicle", ride.vehicleModel || "—", false)}
+                      {cell("Color", ride.vehicleColor || "—", false)}
+                      {cell("Plate Number", plateUnlocked ? (plate || "—") : "🔒 Locked", !plateUnlocked)}
+                      {cell("Type", vehicleType, false)}
+                    </div>
 
-              {/* Row 2 */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-                <div>
-                  <p style={{ fontSize: 13, fontWeight: 600, color: "#374151", margin: "0 0 5px" }}>Plate Number</p>
-                  <p style={{ fontSize: 14, color: "#6b7280", margin: 0 }}>
-                    {myReq?.paymentStatus === "paid" && myReq?.vehicle?.number
-                      ? myReq.vehicle.number
-                      : "🔒 Locked"}
-                  </p>
-                </div>
-                <div style={{ textAlign: "right" }}>
-                  <p style={{ fontSize: 13, fontWeight: 600, color: "#374151", margin: "0 0 5px" }}>Type</p>
-                  <p style={{ fontSize: 14, color: "#6b7280", margin: 0 }}>{vehicleType}</p>
-                </div>
-              </div>
-
-              {/* Unlock hint — shown until the booking is paid. */}
-              {myReq?.paymentStatus !== "paid" && (
-                <div style={{ marginTop: 16, background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 10, padding: "12px 14px" }}>
-                  <p style={{ fontSize: 12.5, color: "#92400e", margin: 0, lineHeight: 1.5 }}>
-                    🔒 The plate number and contact details will be unlocked after your ride request is confirmed and the payment is completed.
-                  </p>
-                </div>
-              )}
+                    {/* Unlock hint — only for a viewer who must still pay (not the
+                        owner, not an already-paid passenger). */}
+                    {!plateUnlocked && (
+                      <div style={{ marginTop: 18, background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 10, padding: "12px 14px" }}>
+                        <p style={{ fontSize: 12.5, color: "#92400e", margin: 0, lineHeight: 1.5 }}>
+                          🔒 The plate number and contact details will be unlocked after your ride request is confirmed and the payment is completed.
+                        </p>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
 
             {/* Additional Information Card — shown only when the rider added a note */}
