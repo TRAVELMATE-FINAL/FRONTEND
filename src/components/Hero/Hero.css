@@ -90,6 +90,77 @@
   animation: hero-rise 560ms cubic-bezier(0.22,0.61,0.36,1) both;
 }
 
+/* ---------- Bus-route-only homepage block (replaces the From/To search) ---------- */
+.hero__busonly {
+  width: 100%;
+  max-width: 520px;
+  margin: 18px auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+/* Prominent "only in Chennai" notice — professional, on-theme. */
+.hero__chennai-notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  justify-content: center;
+  box-sizing: border-box;
+  background: rgba(255, 203, 5, 0.14);
+  border: 1.5px solid rgba(255, 203, 5, 0.5);
+  color: #ffcb05;
+  font-weight: 800;
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  padding: 12px 18px;
+  border-radius: 14px;
+  line-height: 1.35;
+}
+.hero__chennai-notice strong { color: #fff; }
+.hero__chennai-icon { font-size: 1.1rem; line-height: 1; }
+
+/* Primary "Find Bus Route" button → Bus Route Finder page. */
+.hero__findbus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 360px;
+  background: var(--color-primary, #ffcb05);
+  color: #1a1a2e;
+  border: none;
+  border-radius: 14px;
+  padding: 15px 22px;
+  font-family: inherit;
+  font-size: 1.02rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(255, 203, 5, 0.32);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+@media (pointer: fine) {
+  .hero__findbus:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 32px rgba(255, 203, 5, 0.42);
+  }
+}
+.hero__findbus-sub {
+  font-size: 0.82rem;
+  color: var(--color-text-on-dark-muted, #c7cbe6);
+  margin-top: -4px;
+}
+
+@media (max-width: 480px) {
+  .hero__chennai-notice { font-size: 0.82rem; padding: 11px 14px; }
+  .hero__findbus { font-size: 0.95rem; padding: 14px 18px; }
+}
+
 .hero__inner {
   display: flex;
   flex-direction: column;

@@ -108,9 +108,21 @@ export default function BusRoutePage() {
       <Header />
       <div style={{ flex: 1, width: "100%", maxWidth: 820, margin: "0 auto", padding: "20px 14px 48px", boxSizing: "border-box" }}>
         <h1 style={{ fontSize: 24, fontWeight: 800, color: "#1a1a2e", margin: "6px 0 4px" }}>Bus Route Details</h1>
-        <p style={{ fontSize: 14, color: "#6b7280", margin: "0 0 18px" }}>
-          Enter a bus number to see its full route — starting point, all stops and the destination. (Chennai area)
+        <p style={{ fontSize: 14, color: "#6b7280", margin: "0 0 14px" }}>
+          Enter a bus number to see its full route — starting point, all stops and the destination.
         </p>
+
+        {/* Prominent Chennai-only notice */}
+        <div style={{
+          display: "flex", alignItems: "center", gap: 10,
+          background: "#fff7db", border: "1.5px solid #f5c518",
+          color: "#8a6d00", borderRadius: 12, padding: "12px 16px",
+          fontWeight: 800, fontSize: 14, letterSpacing: "0.02em",
+          textTransform: "uppercase", marginBottom: 18, lineHeight: 1.35,
+        }}>
+          <span aria-hidden="true" style={{ fontSize: 18 }}>🚌</span>
+          <span>Bus routes available only in Chennai</span>
+        </div>
 
         {/* Search */}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
