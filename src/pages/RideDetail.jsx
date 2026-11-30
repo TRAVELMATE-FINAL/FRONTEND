@@ -462,6 +462,9 @@ export default function RideDetailsPage() {
   const viewerUserId =
     (typeof window !== "undefined" && localStorage.getItem("userId")) || "";
   const isOwnRide = (() => {
+    // Backend is authoritative: it sets isViewerOwner by matching the viewer's
+    // phone to the ride's poster. Trust it first, then fall back to local checks.
+    if (data?.isViewerOwner === true) return true;
     if (viewerUserId && (ride?.userId || driver?._id)) {
       if (String(ride?.userId) === String(viewerUserId) || String(driver?._id) === String(viewerUserId)) return true;
     }
@@ -1072,11 +1075,6 @@ export default function RideDetailsPage() {
                   <p style={{ fontSize: 15, fontWeight: 600, color: "#111827", margin: "0 0 3px" }}>
                     {ride.from || "—"}
                   </p>
-                  {ride.distance && (
-                    <p style={{ fontSize: 12, color: "#9ca3af", margin: 0 }}>
-                      Distance: {ride.distance}
-                    </p>
-                  )}
                 </div>
               </div>
 
@@ -1102,11 +1100,6 @@ export default function RideDetailsPage() {
                   <p style={{ fontSize: 15, fontWeight: 600, color: "#111827", margin: "0 0 3px" }}>
                     {ride.to || "—"}
                   </p>
-                  {ride.duration && (
-                    <p style={{ fontSize: 12, color: "#9ca3af", margin: 0 }}>
-                      Duration: {ride.duration}
-                    </p>
-                  )}
                 </div>
               </div>
             </div>
