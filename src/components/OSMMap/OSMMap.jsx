@@ -36,6 +36,8 @@ export default function OSMMap({
   connectPoints = true, // when false, don't draw a straight connector between
                         // markers — only the real road `line` is drawn (avoids a
                         // misleading straight line before road geometry loads)
+  showFullscreen = true, // set false where the parent already provides its own
+                         // expand/fullscreen (e.g. inside a map modal)
 }) {
   const boxRef = useRef(null);
   const mapRef = useRef(null);
@@ -266,6 +268,7 @@ export default function OSMMap({
           background: "#eef2f7",
         }}
       />
+      {(showFullscreen || full) && (
       <button
         type="button"
         onClick={() => setFull((v) => !v)}
@@ -293,6 +296,7 @@ export default function OSMMap({
       >
         {btnLabel}
       </button>
+      )}
     </div>
   );
 }

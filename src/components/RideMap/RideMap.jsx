@@ -1,30 +1,85 @@
 // components/RideMap/RideMap.jsx
-// Route preview for a ride card / detail — now keyless (OpenStreetMap via OSMMap)
-// so it works on every browser/device with no Google Maps key. Draws the real
-// driving route (from the backend OSRM proxy /api/route) between the ride's
-// from/to, with A/B markers and a distance/duration overlay. Same prop shape as
-// before: expects `ride` with fromLat/fromLon/toLat/toLon (+ optional stops[]).
+// Route preview for a ride card / detail — keyless (OpenStreetMap via OSMMap).
+// Draws the REAL road route through From → stops → To. The geometry comes from
+// our server (/api/route-path, cached) with a direct-from-browser OSRM fallback,
+// so a slow/failing server on mobile can't leave the map without a line; a
+// straight connector is the final fallback so a line ALWAYS shows. Distance /
+// duration come from /api/route. Expects `ride` with fromLat/fromLon/toLat/toLon
+// (+ optional stops[]). The expand/fullscreen here is provided by MapModal, so
+// OSMMap's own fullscreen button is hidden (showFullscreen={false}).
 
 import { useEffect, useState } from "react";
 import axios from "axios";
 import OSMMap from "../OSMMap/OSMMap";
+import { osrmRouteLine } from "../../utils/osrm";
 import "./RideMap.css";
 
 const API_BASE = import.meta.env.VITE_APP_URL || "https://travelmate-backend-dzpq.onrender.com";
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
+// Plausible India bounds — rejects null, 0,0 and swapped lat/lon so one bad
+// coordinate can't drag the route line off into the sea.
+const inIndia = (la, lo) => la != null && lo != null && la >= 6 && la <= 37 && lo >= 68 && lo <= 98;
 
 export default function RideMap({ ride, interactive = false }) {
   const fromLat = num(ride?.fromLat), fromLon = num(ride?.fromLon);
   const toLat = num(ride?.toLat), toLon = num(ride?.toLon);
-  const haveCoords = fromLat != null && fromLon != null && toLat != null && toLon != null;
+  const haveCoords = inIndia(fromLat, fromLon) && inIndia(toLat, toLon);
 
   const [line, setLine] = useState(null);
   const [info, setInfo] = useState({ distance: ride?.distance || "", duration: ride?.duration || "" });
 
-  // Fetch the real driving geometry + distance/duration from our OSRM proxy.
+  // Valid, in-India stop points in travel order.
+  const stops = Array.isArray(ride?.stops)
+    ? ride.stops
+        .map((s) => ({ lat: num(s?.lat), lon: num(s?.lon), title: (s && s.name) || "" }))
+        .filter((s) => inIndia(s.lat, s.lon))
+    : [];
+
+  const points = haveCoords
+    ? [
+        { lat: fromLat, lon: fromLon, label: "A", color: "#22c55e", title: ride?.from || "Start" },
+        ...stops.map((s) => ({ ...s, color: "#7c3aed" })),
+        { lat: toLat, lon: toLon, label: "B", color: "#ef4444", title: ride?.to || "Destination" },
+      ]
+    : [];
+
+  // Key so the routing effect only re-runs when the actual coordinates change.
+  const ptsKey = JSON.stringify(points.map((p) => [p.lat, p.lon]));
+
   useEffect(() => {
     if (!haveCoords) return;
     let cancelled = false;
+
+    // Drop consecutive near-identical points (OSRM rejects repeated waypoints).
+    const deduped = [];
+    for (const p of points) {
+      const prev = deduped[deduped.length - 1];
+      if (prev && Math.abs(prev.lat - p.lat) < 0.0005 && Math.abs(prev.lon - p.lon) < 0.0005) continue;
+      deduped.push(p);
+    }
+    const pathPoints = deduped.map((p) => ({ lat: p.lat, lon: p.lon }));
+    const straight = deduped.map((p) => [p.lat, p.lon]);
+
+    (async () => {
+      // Road geometry through ALL points — server + client at once, first valid
+      // road route wins; straight connector only if both fail.
+      const serverRoad = axios
+        .post(`${API_BASE}/api/route-path`, { points: pathPoints }, { timeout: 15000 })
+        .then(({ data }) =>
+          data && Array.isArray(data.geometry) && data.geometry.length > 1
+            ? data.geometry.map((c) => [c[1], c[0]])
+            : null
+        )
+        .catch(() => null);
+      const clientRoad = osrmRouteLine(pathPoints).catch(() => null);
+
+      let road = await serverRoad;
+      if (!road) road = await clientRoad;
+      if (cancelled) return;
+      setLine(road && road.length > 1 ? road : straight);
+    })();
+
+    // Distance / duration overlay (from → to) — independent of the line.
     axios
       .get(`${API_BASE}/api/route`, {
         params: { fromLat, fromLng: fromLon, toLat, toLng: toLon },
@@ -32,17 +87,15 @@ export default function RideMap({ ride, interactive = false }) {
       })
       .then(({ data }) => {
         if (cancelled || !data) return;
-        // OSRM geometry is [[lon,lat], ...] → convert to [[lat,lon], ...].
-        if (Array.isArray(data.geometry) && data.geometry.length > 1) {
-          setLine(data.geometry.map((c) => [c[1], c[0]]));
-        }
         if (data.distance || data.duration) {
           setInfo({ distance: data.distance || "", duration: data.duration || "" });
         }
       })
-      .catch(() => {/* straight line fallback is drawn by OSMMap from the points */});
+      .catch(() => {});
+
     return () => { cancelled = true; };
-  }, [haveCoords, fromLat, fromLon, toLat, toLon]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [haveCoords, ptsKey]);
 
   if (!haveCoords) {
     return (
@@ -52,21 +105,17 @@ export default function RideMap({ ride, interactive = false }) {
     );
   }
 
-  // Build the ordered points: from → (stops with coords) → to.
-  const stops = Array.isArray(ride?.stops)
-    ? ride.stops
-        .map((s) => ({ lat: num(s?.lat), lon: num(s?.lon), title: (s && s.name) || "" }))
-        .filter((s) => s.lat != null && s.lon != null)
-    : [];
-  const points = [
-    { lat: fromLat, lon: fromLon, label: "A", color: "#22c55e", title: ride?.from || "Start" },
-    ...stops.map((s) => ({ ...s, color: "#7c3aed" })),
-    { lat: toLat, lon: toLon, label: "B", color: "#ef4444", title: ride?.to || "Destination" },
-  ];
-
   return (
     <div className="ridemap">
-      <OSMMap points={points} line={line} height="100%" interactive={interactive} lineColor="#FFD93D" />
+      <OSMMap
+        points={points}
+        line={line}
+        height="100%"
+        interactive={interactive}
+        lineColor="#FFD93D"
+        connectPoints={false}
+        showFullscreen={false}
+      />
       {(info.distance || info.duration) && (
         <div className="ridemap__info">
           {info.distance && (
