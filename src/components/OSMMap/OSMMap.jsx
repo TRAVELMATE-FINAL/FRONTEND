@@ -45,6 +45,7 @@ export default function OSMMap({
   const liveMarkerRef = useRef(null);
   const LRef = useRef(null);
   const roRef = useRef(null);
+  const drawAllRef = useRef(null); // always points at the LATEST drawAll closure
   const [full, setFull] = useState(false); // fullscreen (mobile + desktop)
 
   // Clean, valid points (lat/lon present AND within India — drops swapped/garbage).
@@ -85,7 +86,11 @@ export default function OSMMap({
         // initialises (common when the map sits in a card that grows as data
         // loads). Recalculate the size several times as the layout settles, and
         // keep it in sync with a ResizeObserver, then (re)draw + fit.
-        const refresh = () => { try { map.invalidateSize(false); } catch (_e) {} drawAll(); };
+        // Call the LATEST drawAll (via ref) — not the stale one captured here on
+        // mount, which would redraw with the initial (empty) points and wipe a
+        // route that another render has since drawn (the "line blinks then
+        // disappears after ~1s" bug).
+        const refresh = () => { try { map.invalidateSize(false); } catch (_e) {} if (drawAllRef.current) drawAllRef.current(); };
         [0, 150, 350, 700].forEach((ms) => setTimeout(refresh, ms));
         if (typeof ResizeObserver !== "undefined" && boxRef.current) {
           roRef.current = new ResizeObserver(() => { try { map.invalidateSize(false); } catch (_e) {} });
@@ -178,6 +183,10 @@ export default function OSMMap({
   // clipped by a stale renderer size and stay invisible until something forces a
   // resize (e.g. entering fullscreen). So after each redraw we re-run
   // invalidateSize a few times to repaint the line without any user action.
+  // Keep the ref pointing at the current drawAll so delayed timers (map init,
+  // fullscreen) always redraw with the latest points/line, never stale ones.
+  drawAllRef.current = drawAll;
+
   useEffect(() => {
     drawAll();
     const m = mapRef.current;
@@ -240,7 +249,7 @@ export default function OSMMap({
     const refit = () => {
       if (!mapRef.current) return;
       try { mapRef.current.invalidateSize(false); } catch (_e) {}
-      drawAll();
+      if (drawAllRef.current) drawAllRef.current();
     };
     [0, 120, 300, 550].forEach((ms) => setTimeout(refit, ms));
     return () => {
