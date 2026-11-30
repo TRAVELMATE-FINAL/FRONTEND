@@ -30,6 +30,10 @@ export default function BusRoutePage() {
   const [stopResults, setStopResults] = useState(null); // by-stop search results
   const [nearby, setNearby] = useState(null);       // [{ point, name, landmarks:[...] }] | null
   const [nearbyLoading, setNearbyLoading] = useState(false);
+  // Find Ride — posted rides matching the displayed bus route (incl. partial segments)
+  const [findRides, setFindRides] = useState(null); // null = not searched, [] = searched/none
+  const [findLoading, setFindLoading] = useState(false);
+  const [findError, setFindError] = useState("");
   const cacheRef = useRef(new Map());     // cache fetched routes this session
 
   const normStopKey = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -38,6 +42,34 @@ export default function BusRoutePage() {
       [r.from, ...((r.stops || []).map((s) => s.name)), r.to]
         .filter(Boolean).map(normStopKey).filter(Boolean)
     );
+
+  // ── Find Ride: posted rides travelling along the displayed bus route ──────
+  // Calls the backend route-overlap matcher, which returns ACTIVE posted rides
+  // (and active live rides) that cover a PORTION of this bus route in the same
+  // direction — never generated/assumed, always from the real posted-rides DB.
+  const findRidesForBus = async () => {
+    const busNo = route?.busNumber || baseBus;
+    if (!busNo) return;
+    setFindError("");
+    setFindLoading(true);
+    setFindRides(null);
+    try {
+      const resp = await axios.get(
+        `${API_BASE}/api/rides/for-bus/${encodeURIComponent(normKey(busNo))}`,
+        { timeout: 12000 }
+      );
+      const list = Array.isArray(resp.data && resp.data.data) ? resp.data.data : [];
+      setFindRides(list);
+    } catch (err) {
+      setFindRides([]);
+      setFindError(
+        (err && err.response && err.response.data && err.response.data.message) ||
+        "Couldn’t load rides for this route. Please try again."
+      );
+    } finally {
+      setFindLoading(false);
+    }
+  };
 
   // Load a bus route by number. `asBase` = true when it's the user's own search
   // (resets the comparison baseline + fetches related buses). Switching to a
@@ -61,6 +93,8 @@ export default function BusRoutePage() {
         cacheRef.current.set(key, data);
       }
       setRoute(data);
+      setFindRides(null);   // reset any previous Find-Ride results for the new route
+      setFindError("");
       if (asBase) {
         setBaseBus(data.busNumber || busNo);
         setBaseStopKeys(stopKeysOf(data));
@@ -411,24 +445,141 @@ export default function BusRoutePage() {
               <BusRouteMap route={route} />
             </div>
 
-            {/* Continue to Post Ride */}
-            <div style={{ background: "#fff", border: "1px solid #eceef6", borderRadius: 16, padding: "16px 18px", boxShadow: "0 4px 14px rgba(15,15,46,0.05)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-              <div style={{ minWidth: 0 }}>
+            {/* Travelling this route? — Find a Ride (match posted rides) or Post a Ride */}
+            <div style={{ background: "#fff", border: "1px solid #eceef6", borderRadius: 16, padding: "16px 18px", boxShadow: "0 4px 14px rgba(15,15,46,0.05)" }}>
+              <div style={{ minWidth: 0, marginBottom: 12 }}>
                 <div style={{ fontSize: 14, fontWeight: 800, color: "#14163a" }}>Travelling this route?</div>
-                <div style={{ fontSize: 12.5, color: "#6b7280", marginTop: 2 }}>Post your own ride and share the journey.</div>
+                <div style={{ fontSize: 12.5, color: "#6b7280", marginTop: 2 }}>Find a shared ride already going this way, or post your own.</div>
               </div>
-              <button
-                type="button"
-                onClick={() => navigate("/post-ride")}
-                style={{
-                  flexShrink: 0, background: "#f5c518", color: "#111", border: "none",
-                  borderRadius: 12, padding: "12px 20px", fontWeight: 800, fontSize: 14,
-                  cursor: "pointer", boxShadow: "0 4px 12px rgba(245,197,24,0.3)",
-                }}
-              >
-                Post a Ride →
-              </button>
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={findRidesForBus}
+                  disabled={findLoading}
+                  style={{
+                    flex: "1 1 180px", background: "#7c3aed", color: "#fff", border: "none",
+                    borderRadius: 12, padding: "13px 18px", fontWeight: 800, fontSize: 14,
+                    cursor: findLoading ? "default" : "pointer", opacity: findLoading ? 0.75 : 1,
+                    boxShadow: "0 4px 12px rgba(124,58,237,0.28)",
+                  }}
+                >
+                  {findLoading ? "Finding rides…" : "🔎 Find a Ride"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate("/post-ride")}
+                  style={{
+                    flex: "1 1 180px", background: "#f5c518", color: "#111", border: "none",
+                    borderRadius: 12, padding: "13px 18px", fontWeight: 800, fontSize: 14,
+                    cursor: "pointer", boxShadow: "0 4px 12px rgba(245,197,24,0.3)",
+                  }}
+                >
+                  Post a Ride →
+                </button>
+              </div>
             </div>
+
+            {/* Find Ride results — posted rides covering this bus route (incl. partial segments) */}
+            {(findRides !== null || findLoading) && (
+              <div style={{ display: "grid", gap: 12 }}>
+                {findLoading && (
+                  <div style={{ background: "#fff", border: "1px solid #eceef6", borderRadius: 16, padding: "18px", textAlign: "center", color: "#6b7280", fontSize: 14 }}>
+                    Searching posted rides for this route…
+                  </div>
+                )}
+
+                {!findLoading && findError && (
+                  <div style={{ background: "#fff7f7", border: "1px solid #fecaca", borderRadius: 16, padding: "16px 18px", color: "#b91c1c", fontSize: 13.5 }}>
+                    {findError}
+                  </div>
+                )}
+
+                {!findLoading && !findError && findRides && findRides.length === 0 && (
+                  <div style={{ background: "#fff", border: "1px solid #eceef6", borderRadius: 16, padding: "20px 18px", textAlign: "center", boxShadow: "0 4px 14px rgba(15,15,46,0.05)" }}>
+                    <div style={{ fontSize: 15, fontWeight: 800, color: "#14163a", marginBottom: 4 }}>No rides on this route yet</div>
+                    <div style={{ fontSize: 13, color: "#6b7280", marginBottom: 14 }}>Be the first — post your ride and let others join along the way.</div>
+                    <button
+                      type="button"
+                      onClick={() => navigate("/post-ride")}
+                      style={{ background: "#f5c518", color: "#111", border: "none", borderRadius: 12, padding: "11px 20px", fontWeight: 800, fontSize: 14, cursor: "pointer" }}
+                    >
+                      Post a Ride →
+                    </button>
+                  </div>
+                )}
+
+                {!findLoading && !findError && findRides && findRides.length > 0 && (
+                  <>
+                    <div style={{ fontSize: 13.5, fontWeight: 800, color: "#14163a", padding: "0 2px" }}>
+                      {findRides.length} ride{findRides.length > 1 ? "s" : ""} travelling this route
+                    </div>
+                    {findRides.map((r) => {
+                      const live = !!r.isLive;
+                      const seats = (typeof r.remainingSeats === "number" ? r.remainingSeats : r.seatsLeft) || 0;
+                      const when = live ? (r.scheduledDate || "") : (r.date || "");
+                      const atTime = live ? (r.departureTime || "") : (r.time || "");
+                      const stops = (r.stops || []).map((s) => s.name).filter(Boolean);
+                      return (
+                        <div key={r._id} style={{ background: "#fff", border: "1px solid #eceef6", borderRadius: 16, padding: "16px 18px", boxShadow: "0 4px 14px rgba(15,15,46,0.05)" }}>
+                          {/* header: route + covered badge */}
+                          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ fontSize: 15, fontWeight: 800, color: "#14163a", lineHeight: 1.3 }}>
+                                {r.from} <span style={{ color: "#7c3aed" }}>→</span> {r.to}
+                              </div>
+                              <div style={{ fontSize: 12.5, color: "#6b7280", marginTop: 3 }}>
+                                {r.vehicle || "Vehicle"} · Verified Vooggly Rider
+                              </div>
+                            </div>
+                            <span style={{ flexShrink: 0, display: "inline-flex", alignItems: "center", gap: 5, background: r.coversFullRoute ? "#ecfdf5" : "#f5f3ff", color: r.coversFullRoute ? "#047857" : "#5b21b6", border: `1px solid ${r.coversFullRoute ? "#a7f3d0" : "#ddd6fe"}`, borderRadius: 999, padding: "4px 10px", fontSize: 11.5, fontWeight: 800 }}>
+                              {live && <span style={{ color: "#dc2626" }}>● LIVE</span>}
+                              {r.coversFullRoute ? "Covers full route" : "Covers your stretch"}
+                            </span>
+                          </div>
+
+                          {/* covered portion along the searched bus route */}
+                          {(r.coveredFrom || r.coveredTo) && (
+                            <div style={{ background: "#faf9ff", border: "1px dashed #e4defb", borderRadius: 10, padding: "8px 11px", fontSize: 12.5, color: "#4b3a86", marginBottom: 10 }}>
+                              On this bus route: <strong>{r.coveredFrom}</strong> → <strong>{r.coveredTo}</strong>
+                            </div>
+                          )}
+
+                          {/* intermediate stops */}
+                          {stops.length > 0 && (
+                            <div style={{ fontSize: 12, color: "#6b7280", marginBottom: 10 }}>
+                              Via: {stops.join(" · ")}
+                            </div>
+                          )}
+
+                          {/* facts row */}
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px", fontSize: 12.5, color: "#374151", marginBottom: 12 }}>
+                            {when && <span>📅 {when}</span>}
+                            {atTime && <span>🕑 {atTime}</span>}
+                            <span>💺 {seats} seat{seats === 1 ? "" : "s"} left</span>
+                            <span style={{ fontWeight: 800, color: "#14163a" }}>₹{r.farePerSeat || 0} / seat</span>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => navigate(live ? `/live-rides?rideId=${r.liveRideId || r._id}` : `/ride-detail?rideId=${r._id}`)}
+                            disabled={seats <= 0}
+                            style={{
+                              width: "100%", background: seats <= 0 ? "#e5e7eb" : "#7c3aed",
+                              color: seats <= 0 ? "#9ca3af" : "#fff", border: "none",
+                              borderRadius: 12, padding: "12px", fontWeight: 800, fontSize: 14,
+                              cursor: seats <= 0 ? "default" : "pointer",
+                              boxShadow: seats <= 0 ? "none" : "0 4px 12px rgba(124,58,237,0.26)",
+                            }}
+                          >
+                            {seats <= 0 ? "Fully booked" : (live ? "View & Join →" : "View Details & Book →")}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
