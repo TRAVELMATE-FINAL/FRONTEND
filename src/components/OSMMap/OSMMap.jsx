@@ -124,8 +124,11 @@ export default function OSMMap({
       ? line.map((c) => [num(c[0]), num(c[1])]).filter((c) => c[0] != null && c[1] != null)
       : (connectPoints ? pts.map((p) => [p.lat, p.lon]) : []);
     if (path.length >= 2) {
-      const poly = L.polyline(path, { color: lineColor, weight: 4, opacity: 0.9 }).addTo(map);
-      layersRef.current.push(poly);
+      // White casing underneath + coloured line on top, so the route stays
+      // clearly visible over any map colour.
+      const casing = L.polyline(path, { color: "#ffffff", weight: 8, opacity: 0.9 }).addTo(map);
+      const poly = L.polyline(path, { color: lineColor, weight: 5, opacity: 1 }).addTo(map);
+      layersRef.current.push(casing, poly);
       path.forEach((c) => latlngs.push(c));
     }
 

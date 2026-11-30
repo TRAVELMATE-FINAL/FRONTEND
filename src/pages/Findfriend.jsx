@@ -279,6 +279,14 @@ const RideCard = ({ ride, onConnect, myBooking, onPay, userActiveStatus }) => {
             display: "flex", alignItems: "center", justifyContent: "center",
             fontSize: 15, pointerEvents: "none",
           }} aria-hidden="true">⛶</div>
+          {/* Hint: open fullscreen to see the full route */}
+          <div style={{
+            position: "absolute", bottom: 8, left: 8,
+            background: "rgba(15,18,38,0.82)", color: "#e7e9f5",
+            padding: "4px 9px", borderRadius: 8,
+            fontSize: 11, fontWeight: 600, pointerEvents: "none",
+            display: "flex", alignItems: "center", gap: 5,
+          }} aria-hidden="true">⛶ Tap to view full route</div>
         </div>
       </div>
 

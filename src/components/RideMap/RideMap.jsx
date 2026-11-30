@@ -153,7 +153,7 @@ export default function RideMap({ ride, interactive = false }) {
         line={line}
         height="100%"
         interactive={interactive}
-        lineColor="#FFD93D"
+        lineColor="#4f46e5"
         connectPoints={false}
         showFullscreen={false}
       />
