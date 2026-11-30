@@ -45,16 +45,16 @@ function geoSet(name, v) {
 async function geocodeName(name) {
   if (!name) return null;
   const cached = geoGet(name);
-  if (cached !== undefined) return cached; // may be null (known-not-found)
+  if (cached) return cached; // only reuse a SUCCESSFUL lookup; retry on misses
   try {
     const { data } = await axios.get(`${API_BASE}/api/geocode`, {
       params: { q: `${name}, Chennai, Tamil Nadu, India` }, timeout: 9000,
     });
     const v = inIndia(num(data?.lat), num(data?.lon)) ? { lat: num(data.lat), lon: num(data.lon) } : null;
-    geoSet(name, v);
+    if (v) geoSet(name, v); // cache only successes so transient misses can retry
     return v;
   } catch {
-    return null; // don't cache transient errors
+    return null; // transient — not cached, will retry next render
   }
 }
 
@@ -105,8 +105,13 @@ export default function RideMap({ ride, interactive = false }) {
         const pathPoints = deduped.map((p) => ({ lat: p.lat, lon: p.lon }));
         const straight = deduped.map((p) => [p.lat, p.lon]);
 
+        // Draw a straight connector IMMEDIATELY so a line is always visible
+        // without waiting on routing (which can take seconds or time out). The
+        // road geometry below replaces it as soon as it arrives.
+        setLine(straight);
+
         const serverRoad = axios
-          .post(`${API_BASE}/api/route-path`, { points: pathPoints }, { timeout: 15000 })
+          .post(`${API_BASE}/api/route-path`, { points: pathPoints }, { timeout: 12000 })
           .then(({ data }) =>
             data && Array.isArray(data.geometry) && data.geometry.length > 1
               ? data.geometry.map((c) => [c[1], c[0]])
@@ -117,8 +122,8 @@ export default function RideMap({ ride, interactive = false }) {
 
         let road = await serverRoad;
         if (!road) road = await clientRoad;
-        if (cancelled) return;
-        setLine(road && road.length > 1 ? road : straight);
+        if (cancelled || !road || road.length < 2) return; // keep the straight line
+        setLine(road);
 
         // Distance / duration overlay (first → last).
         const a = deduped[0], b = deduped[deduped.length - 1];
