@@ -16,30 +16,38 @@ import "./RideMap.css";
 
 const API_BASE = import.meta.env.VITE_APP_URL || "https://travelmate-backend-dzpq.onrender.com";
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
-// Plausible India bounds — rejects null, 0,0 and swapped lat/lon so one bad
-// coordinate can't drag the route line off into the sea.
+// Plausible India bounds.
 const inIndia = (la, lo) => la != null && lo != null && la >= 6 && la <= 37 && lo >= 68 && lo <= 98;
+// Return a valid {lat,lon} in India, auto-correcting lat/lon that were stored
+// swapped (a common data issue that otherwise sends the line into the sea or
+// makes the preview look unavailable). null when the point can't be salvaged.
+const fixCoord = (la, lo) => {
+  la = num(la); lo = num(lo);
+  if (inIndia(la, lo)) return { lat: la, lon: lo };
+  if (inIndia(lo, la)) return { lat: lo, lon: la }; // swapped → correct it
+  return null;
+};
 
 export default function RideMap({ ride, interactive = false }) {
-  const fromLat = num(ride?.fromLat), fromLon = num(ride?.fromLon);
-  const toLat = num(ride?.toLat), toLon = num(ride?.toLon);
-  const haveCoords = inIndia(fromLat, fromLon) && inIndia(toLat, toLon);
+  const fromPt = fixCoord(ride?.fromLat, ride?.fromLon);
+  const toPt = fixCoord(ride?.toLat, ride?.toLon);
+  const haveCoords = !!fromPt && !!toPt;
 
   const [line, setLine] = useState(null);
   const [info, setInfo] = useState({ distance: ride?.distance || "", duration: ride?.duration || "" });
 
-  // Valid, in-India stop points in travel order.
+  // Valid stop points in travel order (swapped coords auto-corrected).
   const stops = Array.isArray(ride?.stops)
     ? ride.stops
-        .map((s) => ({ lat: num(s?.lat), lon: num(s?.lon), title: (s && s.name) || "" }))
-        .filter((s) => inIndia(s.lat, s.lon))
+        .map((s) => ({ ...fixCoord(s?.lat, s?.lon), title: (s && s.name) || "" }))
+        .filter((s) => s.lat != null && s.lon != null)
     : [];
 
   const points = haveCoords
     ? [
-        { lat: fromLat, lon: fromLon, label: "A", color: "#22c55e", title: ride?.from || "Start" },
+        { lat: fromPt.lat, lon: fromPt.lon, label: "A", color: "#22c55e", title: ride?.from || "Start" },
         ...stops.map((s) => ({ ...s, color: "#7c3aed" })),
-        { lat: toLat, lon: toLon, label: "B", color: "#ef4444", title: ride?.to || "Destination" },
+        { lat: toPt.lat, lon: toPt.lon, label: "B", color: "#ef4444", title: ride?.to || "Destination" },
       ]
     : [];
 
@@ -82,7 +90,7 @@ export default function RideMap({ ride, interactive = false }) {
     // Distance / duration overlay (from → to) — independent of the line.
     axios
       .get(`${API_BASE}/api/route`, {
-        params: { fromLat, fromLng: fromLon, toLat, toLng: toLon },
+        params: { fromLat: fromPt.lat, fromLng: fromPt.lon, toLat: toPt.lat, toLng: toPt.lon },
         timeout: 9000,
       })
       .then(({ data }) => {
