@@ -525,6 +525,14 @@ export default function RideDetailsPage() {
           }
         }
         .ride-detail-page button { transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease; }
+
+        /* Responsive: below 900px collapse the two-column layout into a single
+           stacked column so nothing is squeezed or overflows on tablets/phones. */
+        @media (max-width: 900px) {
+          .ride-detail-grid { grid-template-columns: 1fr !important; padding: 18px 14px !important; }
+          .ride-detail-grid > * { grid-column: 1 / -1 !important; }
+          .ride-detail-grid > div:nth-child(2) { position: static !important; top: auto !important; }
+        }
       `}</style>
 
       {/* Loading / error states */}
@@ -723,8 +731,9 @@ export default function RideDetailsPage() {
             )}
           </div>
 
-          {/* RIGHT COLUMN */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          {/* RIGHT COLUMN — sticky summary so it stays in view while the
+              left column scrolls (standard booking-page pattern). */}
+          <div style={{ display: "flex", flexDirection: "column", gap: 16, position: "sticky", top: 24, alignSelf: "start" }}>
 
             {/* Time & Seats Card */}
             <div style={{
@@ -1014,9 +1023,10 @@ export default function RideDetailsPage() {
 
           </div>
 
-          {/* Trip Route — full width, below Vehicle Details & booking */}
+          {/* Trip Route — aligned under the left column (same width as the
+              Vehicle Details card above) for a clean, professional column. */}
           <div style={{
-            gridColumn: "1 / -1",
+            gridColumn: "1 / 2",
             background: "#fff",
             borderRadius: 16,
             border: "1px solid #e5e7eb",
