@@ -271,10 +271,10 @@ export default function OSMMap({
         onClick={() => setFull((v) => !v)}
         aria-label={full ? "Close fullscreen map" : "Open map in fullscreen"}
         style={{
-          position: "absolute",
-          top: 10,
-          right: 10,
-          zIndex: 1000,
+          position: full ? "fixed" : "absolute",
+          top: full ? 16 : 10,
+          right: full ? 16 : 10,
+          zIndex: 100001,
           display: "inline-flex",
           alignItems: "center",
           gap: 6,

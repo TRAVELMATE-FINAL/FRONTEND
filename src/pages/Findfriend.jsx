@@ -600,15 +600,6 @@ const FilterPanel = ({ filters, setFilters, onApply, onReset }) => {
         </button>
       </div>
 
-      {/* ── Departure time — custom 12h picker (HH : MM AM/PM) ─── */}
-      <div style={{ marginBottom: "18px" }}>
-        <div style={sectionLabel}>Departure time</div>
-        <Time12hPicker
-          value={departTime}
-          onChange={(v) => set({ departTime: v })}
-        />
-      </div>
-
       {/* ── Amenities — round icon chips (Figma) ─────────────────
             Each option sits inside a small round colored circle that
             holds the cigarette / paw glyph. The whole row is clickable
@@ -791,10 +782,6 @@ const FilterBar = ({ filters, setFilters }) => {
         <span style={{ fontSize: 13, fontWeight: 700, minWidth: 14, textAlign: "center" }}>{minSeats || 0}</span>
         <button type="button" aria-label="More seats" style={stepBtn} onClick={() => set({ minSeats: Math.min(8, (minSeats || 0) + 1) })}>+</button>
       </span>
-      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-        <span style={{ fontSize: 13, color: "#6b7280", fontWeight: 600 }}>After</span>
-        <Time12hPicker value={departTime} onChange={(v) => set({ departTime: v })} />
-      </span>
     </div>
   );
 };
@@ -959,9 +946,16 @@ export default function TravelMate() {
     // Female-only — independent toggle, combines with Car/Bike via AND
     if (filters.femaleOnly && g !== "female") return false;
 
-    if (filters.departTime && (r.time || "") < filters.departTime) return false;
     if (!matchesAmenity(r, filters.amenity)) return false;
-    if (filters.minSeats > 0 && (r.seatsAvailable || 0) < filters.minSeats) return false;
+    // Seats filter must compare against REMAINING (free) seats, not the ride's
+    // original total — otherwise a ride with 2 free seats still shows when the
+    // user asks for 3.
+    if (filters.minSeats > 0) {
+      const remaining =
+        typeof r.remainingSeats === "number" ? r.remainingSeats
+        : typeof r.seatsAvailable === "number" ? r.seatsAvailable : 0;
+      if (remaining < filters.minSeats) return false;
+    }
 
     return true;
   });
