@@ -36,7 +36,12 @@ export async function osrmRouteLine(points) {
         // GeoJSON is [lon, lat] → Leaflet wants [lat, lon].
         return data.routes[0].geometry.coordinates.map((c) => [c[1], c[0]]);
       }
-    } catch (_e) { /* try the next host */ }
+      // eslint-disable-next-line no-console
+      console.warn("[osrm] host returned no route:", h, data && data.code);
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.warn("[osrm] host failed (CORS/network/down):", h, e && e.message);
+    }
   }
   return null;
 }

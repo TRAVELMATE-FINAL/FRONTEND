@@ -78,7 +78,17 @@ export default function BusRouteMap({ route, height = 320 }) {
         if (inIndia(lat, lon)) resolved.push({ ...p, lat, lon });
       }
       if (cancelled) return;
-      setPoints(resolved);
+
+      // Drop consecutive duplicate / near-identical stops (common in the data,
+      // e.g. "Island Ground" as both the start and the first stop). OSRM can
+      // reject repeated waypoints, which left the line straight.
+      const deduped = [];
+      for (const p of resolved) {
+        const prev = deduped[deduped.length - 1];
+        if (prev && Math.abs(prev.lat - p.lat) < 0.0005 && Math.abs(prev.lon - p.lon) < 0.0005) continue;
+        deduped.push(p);
+      }
+      setPoints(deduped);
       setResolving(false);
 
       // Draw the ACTUAL road route that passes THROUGH every stop in order
@@ -86,8 +96,8 @@ export default function BusRouteMap({ route, height = 320 }) {
       // reach a routing engine, fall back to calling OSRM directly from the
       // browser so the road route still shows. Only a total failure leaves the
       // straight-line connection.
-      if (resolved.length >= 2) {
-        const pathPoints = resolved.map((p) => ({ lat: p.lat, lon: p.lon }));
+      if (deduped.length >= 2) {
+        const pathPoints = deduped.map((p) => ({ lat: p.lat, lon: p.lon }));
         let drawn = false;
         try {
           const { data } = await axios.post(`${API_BASE}/api/route-path`, { points: pathPoints }, { timeout: 20000 });
