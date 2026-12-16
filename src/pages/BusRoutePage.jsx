@@ -199,7 +199,7 @@ export default function BusRoutePage() {
 
         {/* Search mode toggle: by bus number OR by stop/area */}
         <div style={{ display: "inline-flex", background: "#efeaf9", borderRadius: 999, padding: 4, marginBottom: 10 }}>
-          {[["number", "By bus number"], ["stop", "By stop / area"]].map(([m, label]) => (
+          {[["number", "By bus number"], ["stop", "By bus stop"]].map(([m, label]) => (
             <button
               key={m}
               type="button"
