@@ -244,6 +244,10 @@ function BusRoutePicker({ setForm }) {
       toCoords: coord(d),
       stops: mids.map((s) => ({ name: s.name, lat: s.lat ?? null, lon: s.lon ?? null })),
       busApplied: true,
+      // Link this ride to the exact bus number it was created for, so bus-number
+      // search matches it precisely (never by geography).
+      busNumber: route?.busNumber || "",
+      busRouteId: route?._id || null,
     }));
     setApplying(false);
     setApplied(true);
@@ -1449,6 +1453,7 @@ export default function TravelMatePost({ embedded = false } = {}) {
     stops: [],
     vehicleType: "Car", vehicleColor: "", vehicleName: "", plateNumber: "",
     seats: 1, farePerSeat: "", notes: "",
+    busNumber: "", busRouteId: null,   // set when posting via bus auto-fill
     liveTracking: false, // set by mode: true in live mode (?live=1), else false
     // Live Ride sub-mode: "instant" (start & track now) | "scheduled" (post for
     // a later date/time; tracking starts manually at journey time). Only used in
@@ -1775,6 +1780,9 @@ export default function TravelMatePost({ embedded = false } = {}) {
           lon: Number.isFinite(Number(s?.lon)) ? Number(s.lon) : null,
         })).filter((s) => s.name),
         additionalInfo: form.notes || "",
+        // Exact bus-number linkage (set only when posted via bus auto-fill).
+        busNumber: form.busNumber || "",
+        busRouteId: form.busRouteId || null,
       };
 
       // Stash the payload first - the actual POST /api/rides happens
