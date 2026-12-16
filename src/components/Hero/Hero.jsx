@@ -92,7 +92,7 @@ function Hero({ mode: modeProp, onModeChange }) {
             role="tab"
             aria-selected={mode === 'find'}
             className={`hero__toggle-btn ${mode === 'find' ? 'hero__toggle-btn--active' : ''}`}
-            onClick={() => setMode('find')}
+            onClick={() => navigate('/find-friend')}
           >
             Find
           </button>
