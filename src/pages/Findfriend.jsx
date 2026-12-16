@@ -807,11 +807,11 @@ export default function TravelMate() {
   // driven by pendingUnlockRideId breadcrumb set here).
   const handleConnect = async (rideId) => {
     if (userActiveStatus?.hasActiveCreatedRide) {
-      alert("You have already started a ride. You cannot join another ride until your current ride is completed or cancelled.");
+      setNotice("You already have a ride in progress. You can join another ride once your current ride is completed or cancelled.");
       return;
     }
     if (userActiveStatus?.hasActiveJoinedRide && String(userActiveStatus.activeJoinedRide?.rideId) !== String(rideId)) {
-      alert("You have already joined an active ride. You cannot join another ride until your current ride is completed or cancelled.");
+      setNotice("You’ve already joined an active ride. You can join another once your current ride is completed or cancelled.");
       return;
     }
 
@@ -897,6 +897,9 @@ export default function TravelMate() {
   const [userActiveStatus, setUserActiveStatus] = useState(null);
   // Result sort order for the toolbar: earliest | fare | seats
   const [sortBy, setSortBy] = useState("earliest");
+
+  // Styled in-app notice (replaces the browser's native alert()).
+  const [notice, setNotice] = useState("");
 
   // ── Search mode: "area" (from/to, existing) | "bus" (by bus number) ──
   // Opens straight on the Bus Number tab when the URL has ?mode=bus (used by the
@@ -1206,6 +1209,27 @@ export default function TravelMate() {
 
       {/* Shared Header — same navbar across the whole app */}
       <Header />
+
+      {/* Styled notice dialog (replaces native alert) */}
+      {notice && (
+        <div
+          onClick={() => setNotice("")}
+          style={{ position: "fixed", inset: 0, zIndex: 100000, background: "rgba(15,15,30,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}
+        >
+          <div onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" style={{
+            width: "100%", maxWidth: 400, background: "#fff", borderRadius: 16,
+            boxShadow: "0 24px 60px rgba(0,0,0,0.3)", padding: "24px 22px", textAlign: "center",
+          }}>
+            <div style={{ width: 52, height: 52, borderRadius: "50%", margin: "0 auto 14px", background: "#fff7ed", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 26 }} aria-hidden="true">⚠️</div>
+            <div style={{ fontSize: 16, fontWeight: 800, color: "#14163a", marginBottom: 6 }}>Ride in progress</div>
+            <div style={{ fontSize: 14, color: "#4b5563", lineHeight: 1.6, marginBottom: 20 }}>{notice}</div>
+            <button type="button" onClick={() => setNotice("")} style={{
+              width: "100%", background: "#7c3aed", color: "#fff", border: "none", borderRadius: 12,
+              padding: "12px", fontWeight: 800, fontSize: 14, cursor: "pointer", fontFamily: "inherit",
+            }}>Got it</button>
+          </div>
+        </div>
+      )}
 
       {/* ── Hero strip ──
           Dark navy section behind the search bar with the same
