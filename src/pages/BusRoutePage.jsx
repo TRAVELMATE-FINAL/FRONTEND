@@ -126,7 +126,7 @@ export default function BusRoutePage() {
       const { data } = await axios.get(`${API_BASE}/api/bus-routes/by-stop`, { params: { q }, timeout: 9000 });
       const list = Array.isArray(data?.data) ? data.data : [];
       setStopResults(list);
-      if (!list.length) setError(`No buses found passing through "${q}".`);
+      if (!list.length) setError(`No Chennai city bus route passes through “${q}”. This searches bus routes only — to find a posted carpool ride to that area, use Find Ride.`);
     } catch (e) {
       setError("Couldn’t search by stop. Please try again.");
     } finally {

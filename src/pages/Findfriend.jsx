@@ -6,6 +6,7 @@ import MapModal from "../components/RideMap/MapModal";
 import { enforceSession } from "../services/session";
 import { setPendingIntent } from "../services/pendingIntent";
 import LocationSearch from "../components/LocationSearch/LocationSearch";
+import BusRouteMap from "../components/BusRouteMap/BusRouteMap.jsx";
 import Spinner from "../components/Spinner/Spinner.jsx";
 import Header from "../components/Header/Header.jsx";
 import Footer from "../components/Footer/Footer.jsx";
@@ -897,6 +898,42 @@ export default function TravelMate() {
   // Result sort order for the toolbar: earliest | fare | seats
   const [sortBy, setSortBy] = useState("earliest");
 
+  // ── Search mode: "area" (from/to, existing) | "bus" (by bus number) ──
+  const [searchMode, setSearchMode] = useState("area");
+  const [busNo, setBusNo] = useState("");
+  const [busRoute, setBusRoute] = useState(null);   // the matched admin bus route
+  const [busRides, setBusRides] = useState(null);   // posted rides along that route
+  const [busLoading, setBusLoading] = useState(false);
+  const [busError, setBusError] = useState("");
+  const busKey = (s) => String(s || "").toUpperCase().replace(/[\s-]+/g, "");
+
+  // Search by bus number: show the admin route AND the user-posted rides that
+  // travel along it (reuses the existing bus-route lookup + for-bus matcher — no
+  // duplicate search system).
+  const runBusSearch = async () => {
+    const key = busKey(busNo);
+    if (!key) { setBusError("Please enter a bus number."); return; }
+    setBusError(""); setBusLoading(true); setBusRoute(null); setBusRides(null);
+    try {
+      const [routeRes, ridesRes] = await Promise.allSettled([
+        axios.get(`${API_BASE}/api/bus-routes/${encodeURIComponent(key)}`, { timeout: 12000 }),
+        axios.get(`${API_BASE}/api/rides/for-bus/${encodeURIComponent(key)}`, { timeout: 12000 }),
+      ]);
+      const route = routeRes.status === "fulfilled" && routeRes.value?.data?.data ? routeRes.value.data.data : null;
+      setBusRoute(route);
+      const rlist = ridesRes.status === "fulfilled" && Array.isArray(ridesRes.value?.data?.data) ? ridesRes.value.data.data : [];
+      setBusRides(rlist);
+      if (!route) {
+        setBusError(`No Chennai bus route found for number “${busNo.trim()}”. Check the number and try again.`);
+      }
+    } catch (e) {
+      setBusError("Couldn’t load this bus route. Please try again.");
+      setBusRides([]);
+    } finally {
+      setBusLoading(false);
+    }
+  };
+
   useEffect(() => {
     const ph = localStorage.getItem("phone") || "";
     const uid = localStorage.getItem("userId") || "";
@@ -1186,8 +1223,30 @@ export default function TravelMate() {
         <div style={{ position: "relative", zIndex: 2, textAlign: "center", marginBottom: 18 }}>
           <h1 style={{ color: "#2a1a66", fontSize: 26, fontWeight: 800, letterSpacing: "-0.02em", margin: 0 }}>Find your ride</h1>
           <p style={{ color: "#6b5a98", fontSize: 14, margin: "6px 0 0" }}>
-            Enter where you're starting from and where you're headed
+            {searchMode === "bus"
+              ? "Enter a bus number to see its route and rides along it"
+              : "Enter where you're starting from and where you're headed"}
           </p>
+
+          {/* Search-mode toggle: By Area (from/to) | By Bus Number */}
+          <div style={{ display: "inline-flex", gap: 6, marginTop: 14, background: "rgba(255,255,255,0.7)", border: "1px solid rgba(124,58,237,0.18)", borderRadius: 999, padding: 4 }}>
+            {[["area", "📍 By Area"], ["bus", "🚌 By Bus Number"]].map(([m, label]) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setSearchMode(m)}
+                style={{
+                  border: "none", cursor: "pointer", borderRadius: 999,
+                  padding: "8px 18px", fontSize: 13.5, fontWeight: 800, fontFamily: "inherit",
+                  background: searchMode === m ? "#7c3aed" : "transparent",
+                  color: searchMode === m ? "#fff" : "#5b21b6",
+                  boxShadow: searchMode === m ? "0 4px 12px rgba(124,58,237,0.28)" : "none",
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* ── Search Bar ── */}
@@ -1329,7 +1388,7 @@ export default function TravelMate() {
           @media (max-width: 480px) { .ff-ride-map { height: 160px !important; } }
           @media (max-width: 360px) { .ff-ride-map { height: 140px !important; } }
         `}</style>
-        <form className="ff-search-bar" onSubmit={handleSearch} style={{ display: "flex", justifyContent: "center" }}>
+        <form className="ff-search-bar" onSubmit={(e) => { e.preventDefault(); if (searchMode === "bus") runBusSearch(); else handleSearch(e); }} style={{ display: "flex", justifyContent: "center" }}>
         <div className="ff-search-card" style={{
           background: "#ffffff",
           borderRadius: "16px",
@@ -1341,6 +1400,27 @@ export default function TravelMate() {
           maxWidth: "860px",
           boxShadow: "0 12px 30px rgba(15, 15, 46, 0.12)",
         }}>
+          {/* ── BUS NUMBER mode: single bus-number input ── */}
+          {searchMode === "bus" && (
+            <div className="ff-field ff-field--bus" style={{
+              background: "#fff", border: "1px solid #e5e7eb", borderRadius: "12px",
+              padding: "0 14px", height: 48, display: "flex", alignItems: "center", gap: "10px",
+              flex: "1 1 0", minWidth: 0, boxSizing: "border-box",
+            }}>
+              <span aria-hidden="true" style={{ fontSize: 18 }}>🚌</span>
+              <input
+                type="text"
+                value={busNo}
+                onChange={(e) => setBusNo(e.target.value)}
+                placeholder="Bus number (e.g. 102, 21G, 91C)"
+                autoComplete="off"
+                style={{ flex: 1, minWidth: 0, border: "none", outline: "none", background: "transparent", fontSize: 14, color: "#333", fontFamily: "inherit" }}
+              />
+            </div>
+          )}
+
+          {/* ── AREA mode: From + To autocomplete (existing) ── */}
+          {searchMode === "area" && (<>
           {/* From — Tamil Nadu district autocomplete */}
           <div className="ff-field ff-field--from" style={{
             background: "#fff",
@@ -1400,6 +1480,8 @@ export default function TravelMate() {
             </div>
           </div>
 
+          </>)}
+
           {/* Find Ride — yellow rounded CTA, matches Figma */}
           <button type="submit" className="ff-find-btn" style={{
             background: "#f5c518",
@@ -1429,7 +1511,7 @@ export default function TravelMate() {
       </section>
 
       {/* Results toolbar (count + sort) + horizontal filter bar — option 2 */}
-      {(queryFrom || queryTo) && (
+      {searchMode === "area" && (queryFrom || queryTo) && (
         <div style={{ maxWidth: 1180, margin: "0 auto", width: "100%", padding: "16px clamp(12px,4vw,48px) 0", boxSizing: "border-box" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12, marginBottom: 14 }}>
             <div style={{ fontSize: 14, color: "#374151" }}>
@@ -1460,15 +1542,96 @@ export default function TravelMate() {
         padding: "6px clamp(12px,4vw,48px) 60px", boxSizing: "border-box",
       }}>
         <div id="ff-cards" className="ff-cards-col" style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-          {loading && <LoadingRides />}
 
-          {!loading && error && (
+          {/* ───────── BUS NUMBER mode results ───────── */}
+          {searchMode === "bus" && (
+            <>
+              {busLoading && <LoadingRides />}
+
+              {!busLoading && busError && !busRoute && (
+                <div style={{ background: "#fff7ed", border: "1px solid #fed7aa", color: "#9a3412", borderRadius: 12, padding: 18, textAlign: "center", lineHeight: 1.7 }}>
+                  {busError}
+                </div>
+              )}
+
+              {!busLoading && !busRoute && busRides === null && !busError && (
+                <div style={{ background: "#fff", border: "1px dashed #cbd5e1", borderRadius: 14, padding: "44px 24px", textAlign: "center", color: "#475569" }}>
+                  <div style={{ fontSize: 36, marginBottom: 10 }}>🚌</div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: "#1a1a2e", marginBottom: 6 }}>Search by bus number</div>
+                  <div style={{ fontSize: 13, lineHeight: 1.6 }}>Enter a Chennai <b>bus number</b> above and tap <b>Find</b> to see its full route and any rides travelling along it.</div>
+                </div>
+              )}
+
+              {/* Matched bus route: full route + stops + timings */}
+              {!busLoading && busRoute && (
+                <div style={{ background: "#fff", border: "1px solid #eceef6", borderRadius: 16, padding: "18px", boxShadow: "0 4px 14px rgba(15,15,46,0.05)" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
+                    <span style={{ background: "#7c3aed", color: "#fff", borderRadius: 8, padding: "3px 10px", fontWeight: 800, fontSize: 13 }}>Bus {busRoute.busNumber}</span>
+                    {busRoute.operator && <span style={{ fontSize: 12.5, color: "#6b7280" }}>{busRoute.operator}</span>}
+                  </div>
+                  <div style={{ fontSize: 15, fontWeight: 800, color: "#14163a", marginBottom: 10 }}>
+                    {busRoute.from} <span style={{ color: "#7c3aed" }}>→</span> {busRoute.to}
+                  </div>
+                  {/* Stop sequence with timings */}
+                  <div style={{ display: "grid", gap: 4, marginBottom: 12 }}>
+                    {[{ name: busRoute.from, departureTime: busRoute.stops?.[0]?.departureTime },
+                      ...(busRoute.stops || []),
+                      { name: busRoute.to }]
+                      .filter((s, i, a) => s && s.name && !(i > 0 && a[i - 1] && a[i - 1].name === s.name))
+                      .map((s, i, arr) => (
+                        <div key={i} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5 }}>
+                          <span style={{ width: 9, height: 9, borderRadius: "50%", flexShrink: 0, background: i === 0 ? "#22c55e" : i === arr.length - 1 ? "#ef4444" : "#7c3aed" }} />
+                          <span style={{ color: "#1f2937", fontWeight: i === 0 || i === arr.length - 1 ? 700 : 500 }}>{s.name}</span>
+                          {(s.arrivalTime || s.departureTime) && (
+                            <span style={{ fontSize: 11.5, color: "#9ca3af", marginLeft: "auto" }}>{s.arrivalTime || s.departureTime}</span>
+                          )}
+                        </div>
+                      ))}
+                  </div>
+                  <BusRouteMap route={busRoute} height={260} />
+                </div>
+              )}
+
+              {/* Posted rides travelling along this bus route */}
+              {!busLoading && busRoute && busRides && busRides.length > 0 && (
+                <>
+                  <div style={{ fontSize: 14, color: "#374151", padding: "2px 2px 0" }}>
+                    <b style={{ color: "#1a1a2e", fontWeight: 800 }}>{busRides.length}</b> {busRides.length === 1 ? "ride" : "rides"} travelling this route
+                  </div>
+                  <div className="ff-cards-grid" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 440px), 1fr))", gap: "20px" }}>
+                    {busRides.map((ride) => (
+                      <RideCard
+                        key={ride._id}
+                        ride={ride}
+                        onConnect={handleConnect}
+                        myBooking={bookingByRide[String(ride._id)]}
+                        onPay={handlePay}
+                        userActiveStatus={userActiveStatus}
+                      />
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {!busLoading && busRoute && busRides && busRides.length === 0 && (
+                <div style={{ background: "#fff", border: "1px solid #eceef6", borderRadius: 16, padding: "20px 18px", textAlign: "center", boxShadow: "0 4px 14px rgba(15,15,46,0.05)" }}>
+                  <div style={{ fontSize: 15, fontWeight: 800, color: "#14163a", marginBottom: 4 }}>No rides on this route yet</div>
+                  <div style={{ fontSize: 13, color: "#6b7280", marginBottom: 14 }}>No posted carpool rides currently travel along bus {busRoute.busNumber}. Be the first to post one.</div>
+                  <button type="button" onClick={() => navigate("/post-ride")} style={{ background: "#f5c518", color: "#111", border: "none", borderRadius: 12, padding: "11px 20px", fontWeight: 800, fontSize: 14, cursor: "pointer" }}>Post a Ride →</button>
+                </div>
+              )}
+            </>
+          )}
+
+          {searchMode === "area" && loading && <LoadingRides />}
+
+          {searchMode === "area" && !loading && error && (
             <div style={{ background: "#fff5f5", border: "1px solid #fecaca", color: "#dc2626", borderRadius: 12, padding: 16, textAlign: "center" }}>
               {error}
             </div>
           )}
 
-          {!loading && !error && notFound && (
+          {searchMode === "area" && !loading && !error && notFound && (
             <div style={{
               background: "#fff", border: "1px solid #eef0f4", borderRadius: 18,
               padding: "40px 28px", textAlign: "center",
@@ -1500,7 +1663,7 @@ export default function TravelMate() {
 
           {/* No search yet → prompt the user to fill the form.
               "No search" = none of the URL filters are set yet. */}
-          {!loading && !error && !notFound && rides.length === 0 && !queryFrom && !queryTo && (
+          {searchMode === "area" && !loading && !error && !notFound && rides.length === 0 && !queryFrom && !queryTo && (
             <div style={{
               background: "#fff", border: "1px dashed #cbd5e1",
               borderRadius: 14, padding: "44px 24px", textAlign: "center",
@@ -1517,7 +1680,7 @@ export default function TravelMate() {
             </div>
           )}
 
-          {!loading && !error && rides.length > 0 && visibleRides.length === 0 && (
+          {searchMode === "area" && !loading && !error && rides.length > 0 && visibleRides.length === 0 && (
             <div style={{ background: "#fff7ed", border: "1px solid #fed7aa", color: "#9a3412", borderRadius: 12, padding: 24, textAlign: "center", lineHeight: 1.7 }}>
               No trips match the current filters.{" "}
               <button onClick={resetFilters} style={{ background: "transparent", border: "none", color: "#7c3aed", fontWeight: 600, cursor: "pointer" }}>Reset filters</button>
@@ -1572,7 +1735,7 @@ export default function TravelMate() {
             </div>
           )}
 
-          {!loading && !error && sortedRides.length > 0 && (
+          {searchMode === "area" && !loading && !error && sortedRides.length > 0 && (
             <div className="ff-cards-grid" style={{
               display: "grid",
               gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 440px), 1fr))",

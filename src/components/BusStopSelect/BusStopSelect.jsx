@@ -137,7 +137,7 @@ export default function BusStopSelect({ value, onChange, onSelect, placeholder }
           background: "#fff", border: "1px solid #e2e8f0", borderRadius: 12, padding: "10px 14px",
           fontSize: 13, color: "#64748b", boxShadow: "0 8px 20px rgba(15,23,42,0.08)",
         }}>
-          No matching stop. Try a different spelling.
+          No matching bus stop. This lists Chennai city bus stops — to find a posted ride, use Find Ride.
         </div>
       )}
     </div>
