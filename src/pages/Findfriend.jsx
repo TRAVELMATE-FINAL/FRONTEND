@@ -899,7 +899,11 @@ export default function TravelMate() {
   const [sortBy, setSortBy] = useState("earliest");
 
   // ── Search mode: "area" (from/to, existing) | "bus" (by bus number) ──
-  const [searchMode, setSearchMode] = useState("area");
+  // Opens straight on the Bus Number tab when the URL has ?mode=bus (used by the
+  // homepage "Find Bus Route" button and the old /bus-routes redirect).
+  const [searchMode, setSearchMode] = useState(
+    searchParams.get("mode") === "bus" ? "bus" : "area"
+  );
   const [busNo, setBusNo] = useState("");
   const [busRoute, setBusRoute] = useState(null);   // the matched admin bus route
   const [busRides, setBusRides] = useState(null);   // posted rides along that route

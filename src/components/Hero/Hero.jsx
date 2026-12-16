@@ -118,10 +118,10 @@ function Hero({ mode: modeProp, onModeChange }) {
               <span>Bus routes available <strong>only in Chennai</strong></span>
             </div>
 
-            {/* Find button → existing Bus Route Finder page */}
+            {/* Find button → Find Ride, opened on the Bus Number tab */}
             <button
               type="button"
-              onClick={() => navigate('/bus-routes')}
+              onClick={() => navigate('/find-friend?mode=bus')}
               className="hero__findbus"
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"

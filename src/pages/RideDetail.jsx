@@ -915,8 +915,13 @@ export default function RideDetailsPage() {
                 const dropOptions = routeSeq.filter((_, i) => i > boardIdx);
                 const selFieldStyle = {
                   width: "100%", border: "1.5px solid #e5e7eb", borderRadius: 10,
-                  padding: "10px 12px", fontSize: 14, fontFamily: "inherit", color: "#1a1a2e",
-                  background: "#fff", outline: "none", boxSizing: "border-box",
+                  // Extra right padding leaves room for the custom chevron so long
+                  // addresses truncate cleanly instead of running under the arrow.
+                  padding: "10px 38px 10px 12px", fontSize: 14, fontFamily: "inherit", color: "#1a1a2e",
+                  background: "#fff url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E\") no-repeat right 12px center",
+                  WebkitAppearance: "none", MozAppearance: "none", appearance: "none",
+                  outline: "none", boxSizing: "border-box",
+                  textOverflow: "ellipsis", whiteSpace: "nowrap", overflow: "hidden",
                 };
                 const selLabel = { fontSize: 12, fontWeight: 700, color: "#1a1a2e", marginBottom: 6, display: "block" };
                 return (

@@ -16,7 +16,6 @@ import ProfileSettings from "./pages/Profilesettings";
 import UnlockContact from "./pages/UnlockContact";
 import NotificationsPage from "./pages/NotificationsPage";
 import RideRequests from "./pages/RideRequests";
-import BusRoutePage from "./pages/BusRoutePage";
 import LiveRidesPage from "./pages/LiveRidesPage";
 import MyPlans from "./pages/MyPlans";
 import About from "./pages/About";
@@ -56,7 +55,9 @@ export default function App() {
         <Route path="/unlock-contact" element={<UnlockContact />} />
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/requests" element={<RideRequests />} />
-        <Route path="/bus-routes" element={<BusRoutePage />} />
+        {/* Bus route lookup is merged into Find Ride (Bus Number tab). Old
+            /bus-routes links redirect there so nothing 404s. */}
+        <Route path="/bus-routes" element={<Navigate to="/find-friend?mode=bus" replace />} />
         <Route path="/live-rides" element={<LiveRidesPage />} />
         <Route path="/my-plans" element={<MyPlans />} />
 

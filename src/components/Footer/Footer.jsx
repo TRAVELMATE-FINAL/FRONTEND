@@ -26,7 +26,7 @@ function Footer() {
               <li><Link to="/">Home</Link></li>
               <li><Link to="/find-friend">Find Ride</Link></li>
               <li><Link to="/post-ride">Post Ride</Link></li>
-              <li><Link to="/bus-routes">Bus Routes</Link></li>
+              <li><Link to="/find-friend?mode=bus">Bus Routes</Link></li>
             </ul>
           </nav>
 
