@@ -197,6 +197,12 @@ function BusRoutePicker({ setForm }) {
         setRoute(data.data);
         setBIdx(0);
         setDIdx((data.data.stops?.length || 0) + 1);
+        // PRIMARY LINK: tag the ride with this bus number as soon as it's selected.
+        // The bus number is the primary reference for Find Ride, so the ride must
+        // carry it regardless of which From/To the driver later picks (they may
+        // choose any point along the route, not only the registered stops). This
+        // survives manual From/To edits below (those don't clear busNumber).
+        setForm((f) => ({ ...f, busNumber: data.data.busNumber || key, busRouteId: data.data._id || null }));
       } else {
         setErr(data?.message || "No route found for this bus number.");
       }
@@ -311,6 +317,25 @@ function BusRoutePicker({ setForm }) {
             <div style={{ marginTop: 12 }}>
               <div style={{ fontSize: 13, color: "#374151", marginBottom: 10 }}>
                 Bus <strong>{route.busNumber}</strong>{route.operator ? ` · ${route.operator}` : ""}: <strong>{route.from}</strong> → <strong>{route.to}</strong>
+              </div>
+
+              <div style={{
+                display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap",
+                marginBottom: 12, fontSize: 12.5, color: "#166534",
+                background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 10, padding: "9px 12px",
+              }}>
+                <span style={{ fontWeight: 700 }}>✓ This ride will be linked to Bus {route.busNumber}.</span>
+                <span style={{ color: "#3f6212" }}>
+                  Pick registered stops below, or just set your own From/To further down — your ride still shows under Bus {route.busNumber}.
+                </span>
+                <button type="button" onClick={() => {
+                  setRoute(null); setApplied(false); setErr(""); setNum("");
+                  setForm((f) => ({ ...f, busNumber: "", busRouteId: null }));
+                }} style={{
+                  marginLeft: "auto", background: "transparent", border: "1px solid #a7f3d0",
+                  color: "#166534", borderRadius: 8, padding: "4px 10px", fontSize: 12, fontWeight: 700,
+                  cursor: "pointer", fontFamily: "inherit",
+                }}>Clear bus</button>
               </div>
               <div style={{ display: "flex", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
                 <div style={{ flex: "1 1 160px", minWidth: 0 }}>
