@@ -1644,8 +1644,33 @@ export default function TravelMate() {
               {!busLoading && busRoute && busRides && busRides.length === 0 && (
                 <div style={{ background: "#fff", border: "1px solid #eceef6", borderRadius: 16, padding: "20px 18px", textAlign: "center", boxShadow: "0 4px 14px rgba(15,15,46,0.05)" }}>
                   <div style={{ fontSize: 15, fontWeight: 800, color: "#14163a", marginBottom: 4 }}>No rides on this route yet</div>
-                  <div style={{ fontSize: 13, color: "#6b7280", marginBottom: 14 }}>No posted carpool rides currently travel along bus {busRoute.busNumber}. Be the first to post one.</div>
-                  <button type="button" onClick={() => navigate("/post-ride")} style={{ background: "#f5c518", color: "#111", border: "none", borderRadius: 12, padding: "11px 20px", fontWeight: 800, fontSize: 14, cursor: "pointer" }}>Post a Ride →</button>
+                  <div style={{ fontSize: 13, color: "#6b7280" }}>No posted carpool rides currently travel along bus {busRoute.busNumber}. Be the first to post one.</div>
+                </div>
+              )}
+
+              {/* Post-a-ride CTA — always shown under a loaded bus route, whether or
+                  not rides already exist. Multiple users can post rides for the same
+                  bus number; this never hides when someone has already posted. The
+                  bus number is passed so Post Ride prefills + links the new ride. */}
+              {!busLoading && busRoute && (
+                <div style={{
+                  display: "flex", flexDirection: "column", alignItems: "center", gap: 8,
+                  background: "#fff", border: "1px dashed #d8c7ff", borderRadius: 16,
+                  padding: "18px", textAlign: "center",
+                }}>
+                  <div style={{ fontSize: 13.5, color: "#6b7280" }}>
+                    Travelling on bus {busRoute.busNumber}? Share your seats with others.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/post-ride?bus=${encodeURIComponent(busRoute.busNumber)}`)}
+                    style={{
+                      background: "#f5c518", color: "#111", border: "none", borderRadius: 12,
+                      padding: "12px 22px", fontWeight: 800, fontSize: 14.5, cursor: "pointer",
+                    }}
+                  >
+                    + Post a Ride for Bus {busRoute.busNumber}
+                  </button>
                 </div>
               )}
             </>

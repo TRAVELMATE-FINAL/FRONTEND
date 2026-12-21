@@ -148,10 +148,10 @@ function Time12Picker({ value, onChange, min }) {
    fields (from/to/coords/stops) the manual flow uses, so Find Ride searches
    both consistently. If the number isn't found, the driver just uses the
    manual map/fields below. Uses the shared BusRouteMap (no duplicate map). */
-function BusRoutePicker({ setForm }) {
+function BusRoutePicker({ setForm, initialNum = "" }) {
   const API = import.meta.env.VITE_APP_URL || "https://travelmate-backend-dzpq.onrender.com";
-  const [open, setOpen] = useState(false);
-  const [num, setNum] = useState("");
+  const [open, setOpen] = useState(!!initialNum);
+  const [num, setNum] = useState(initialNum || "");
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
   const [route, setRoute] = useState(null);
@@ -187,9 +187,10 @@ function BusRoutePicker({ setForm }) {
       ]
     : [];
 
-  const fetchRoute = async () => {
-    const key = String(num || "").trim();
+  const fetchRoute = async (explicitKey) => {
+    const key = String(explicitKey != null ? explicitKey : num || "").trim();
     if (!key) { setErr("Please enter a bus number."); return; }
+    if (explicitKey != null && key !== num) setNum(key);
     setLoading(true); setErr(""); setRoute(null); setApplied(false);
     try {
       const { data } = await axios.get(`${API}/api/bus-routes/${encodeURIComponent(key)}`, { timeout: 9000 });
@@ -216,6 +217,14 @@ function BusRoutePicker({ setForm }) {
       setLoading(false);
     }
   };
+
+  // Prefill: when arriving from Find Ride's "Post a Ride for Bus N" button
+  // (/post-ride?bus=N), open the panel and fetch that bus's route automatically,
+  // so the new ride is linked to the same bus number. Runs once on mount.
+  useEffect(() => {
+    if (initialNum) fetchRoute(initialNum);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const previewRoute = route && seq.length > 1 && dIdx > bIdx
     ? {
@@ -376,7 +385,7 @@ function BusRoutePicker({ setForm }) {
   );
 }
 
-function PostPage({ form, setForm, route, distance, duration, routeLoading, error, onNext, onRouteCalculated, onRouteStopsCalculated, routeSuggestedStops }) {
+function PostPage({ form, setForm, route, distance, duration, routeLoading, error, onNext, onRouteCalculated, onRouteStopsCalculated, routeSuggestedStops, busPrefill = "" }) {
   const [stopInput, setStopInput] = useState("");
   const [mapOpen, setMapOpen] = useState(false);
   // Pseudo-ride for the zoom modal (same shape RideMap expects).
@@ -576,7 +585,7 @@ function PostPage({ form, setForm, route, distance, duration, routeLoading, erro
           )}
 
           {/* Bus-number route auto-fill (optional). Falls back to manual below. */}
-          <BusRoutePicker setForm={setForm} />
+          <BusRoutePicker setForm={setForm} initialNum={busPrefill} />
 
           {/* From — same map-pin glyph as Hero, violet for the starting point */}
           {fieldBlock(
@@ -1426,6 +1435,7 @@ export default function TravelMatePost({ embedded = false } = {}) {
   const navigate = useNavigate();
   const [sp] = useSearchParams();
   const liveMode = sp.get("live") === "1";   // dedicated "Start a Live Ride" entry
+  const busPrefill = (sp.get("bus") || "").trim(); // from "Post a Ride for Bus N"
   const [step, setStep] = useState(1);
 
   // Multi-step form lives on a single route, so the global route-based
@@ -2093,6 +2103,7 @@ export default function TravelMatePost({ embedded = false } = {}) {
           route={route} distance={distance} duration={duration}
           routeLoading={routeLoading} error={error}
           onNext={goToVehicle}
+          busPrefill={busPrefill}
           routeSuggestedStops={routeSuggestedStops}
           onRouteCalculated={({ distance: d, duration: t }) => {
             if (d) setDistance(d);
