@@ -177,9 +177,12 @@ export default function UnlockContact() {
         plan: planKey,
         couponCode: appliedCoupon?.code || "",
         method: selectedMethod,
-        // Booking (contact-unlock) fee — amount is computed authoritatively on
-        // the backend from the admin config; not trusted from the client.
-        purpose: "booking",
+        // ONE payment = the Find Ride Daily subscription (24h). This single
+        // payment covers searching, unlimited contact unlocking AND unlimited
+        // booking — there is NO separate unlock/processing fee. purpose "find"
+        // creates a real 24h subscription (purpose "booking" did not, which is
+        // what previously caused a charge on every unlock).
+        purpose: "find",
       });
 
       const rzp = new window.Razorpay({
@@ -190,7 +193,7 @@ export default function UnlockContact() {
         currency: order.currency || "INR",
         order_id: order.orderId,
         name: "Vooggly",
-        description: `${planKey.charAt(0).toUpperCase() + planKey.slice(1)} Plan — Unlock Contact`,
+        description: "Find Ride Daily Plan — 24h unlimited search, unlock & book",
         prefill: { contact: phone.replace(/^\+91/, "") },
         theme: { color: "#0d1b2a" },
         handler: async (response) => {
@@ -202,7 +205,8 @@ export default function UnlockContact() {
               plan: planKey,
               couponCode: appliedCoupon?.code || "",
               method: selectedMethod,
-              purpose: "booking",
+              // Activates a 24h Find Ride subscription (unlimited unlock + book).
+              purpose: "find",
             });
 
             // Persist subscription proof so RideDetail can unlock the
@@ -224,26 +228,13 @@ export default function UnlockContact() {
             const pendingUnlockRideId = peekPendingIntent("pendingUnlockRideId");
             const rideId = urlRideId || pendingUnlockRideId || "";
 
-            // Mark the CONFIRMED booking as PAID (backend re-verifies the
-            // Razorpay signature). This is what unlocks the driver's contact
-            // number — the number is never revealed before this succeeds.
-            if (rideId) {
-              try {
-                await axios.post(`${API_BASE}/api/rides/requests/mark-paid`, {
-                  riderPhone: phone,
-                  rideId,
-                  razorpay_order_id: response.razorpay_order_id,
-                  razorpay_payment_id: response.razorpay_payment_id,
-                  razorpay_signature: response.razorpay_signature,
-                });
-              } catch (_e) { /* non-fatal — booking may not exist for this ride */ }
-            }
-
+            // No per-booking "mark-paid" charge: the Find Ride subscription now
+            // covers unlocking + booking. Back on the ride, the Book action is
+            // confirmed for free (backend request-order sees the active plan).
             clearPendingIntent("pendingUnlockRideId");
             try { localStorage.removeItem("chosenPlan"); } catch {}
-            // Booking (finding) payment → land on the existing Ride Details
-            // page, which now shows the unlocked contact + vehicle number and a
-            // "Payment Completed" state. (RideLive is only for posted rides.)
+            // Land back on Ride Details — now with an active Find plan, so the
+            // contact unlocks and the booking confirms with no further payment.
             navigate(rideId ? `/ride-detail?rideId=${rideId}` : "/ride-detail");
           } catch (e) {
             setPayErrMsg(
@@ -548,7 +539,7 @@ export default function UnlockContact() {
                 fontFamily: "inter",
               }}
             >
-              <span>Unlock Fee</span>
+              <span>Find Ride Daily Plan (24h)</span>
               <span
                 style={{
                   fontWeight: 500,
@@ -583,19 +574,15 @@ export default function UnlockContact() {
 
             <div
               style={{
-                display: "flex",
-                justifyContent: "space-between",
-                fontSize: 14,
-                color: "#555",
                 paddingBottom: 14,
                 borderBottom: "1px solid #f0f0f0",
                 marginBottom: 14,
+                fontSize: 12.5,
+                color: "#16a34a",
+                fontFamily: "inter",
               }}
             >
-              <span>Processing Fee</span>
-              <span style={{ fontWeight: 500, color: "#4A4A4A", fontFamily: "inter", fontSize: 13 }}>
-                ₹{processingFee}
-              </span>
+              Covers unlimited searching, contact unlocking and booking for 24 hours — no extra fees.
             </div>
 
             {/* Total — dynamic */}
@@ -839,7 +826,7 @@ export default function UnlockContact() {
               if (!paying) e.currentTarget.style.background = "#f5c518";
             }}
           >
-            {paying ? "Processing..." : `Pay ₹${total} & Unlock Contact`}
+            {paying ? "Processing..." : `Pay ₹${total} — Activate Find Ride Plan`}
           </button>
 
           {/* Security badges */}
