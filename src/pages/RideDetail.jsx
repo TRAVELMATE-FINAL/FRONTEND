@@ -545,12 +545,19 @@ export default function RideDetailsPage() {
         }
         .ride-detail-page button { transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease; }
 
+        /* The sticky booking column (2nd child) spans BOTH rows so the left
+           column's first row is only as tall as its own content. Otherwise the
+           tall booking column stretched row 1 and left a big empty gap between
+           Vehicle Details and Trip Route. Trip Route (3rd child) then sits
+           directly under the left column in row 2. */
+        .ride-detail-grid > div:nth-child(2) { grid-row: 1 / span 2; }
+
         /* Responsive: below 900px collapse the two-column layout into a single
            stacked column so nothing is squeezed or overflows on tablets/phones. */
         @media (max-width: 900px) {
           .ride-detail-grid { grid-template-columns: 1fr !important; padding: 18px 14px !important; }
           .ride-detail-grid > * { grid-column: 1 / -1 !important; }
-          .ride-detail-grid > div:nth-child(2) { position: static !important; top: auto !important; }
+          .ride-detail-grid > div:nth-child(2) { position: static !important; top: auto !important; grid-row: auto !important; }
         }
       `}</style>
 
