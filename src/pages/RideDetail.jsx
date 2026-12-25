@@ -184,8 +184,9 @@ export default function RideDetailsPage() {
 
     setReqBusy(true); setReqMsg("");
     try {
-      await loadRazorpay();
-      // 1) Create the Razorpay order + a hidden awaiting_payment request.
+      // 1) Ask the backend to book. Booking is covered by the Find Ride plan:
+      //    • active Find plan  → booking confirmed instantly (no payment)
+      //    • no Find plan      → 402 FIND_PLAN_REQUIRED → send them to buy it
       const { data: order } = await axios.post(
         `${API_BASE}/api/rides/${rideId}/request-order`,
         {
@@ -196,6 +197,18 @@ export default function RideDetailsPage() {
         },
         { timeout: 12000 }
       );
+
+      // Covered by an active Find Ride plan → confirmed instantly, no payment.
+      if (order?.covered && order?.confirmed) {
+        setMyReq({ status: "accepted", paymentStatus: "paid", bookingCode: order.bookingCode || "" });
+        setReqSentOpen(true);
+        setReqBusy(false);
+        return;
+      }
+
+      // Legacy per-booking payment path (kept for backward-compat if the backend
+      // ever returns an order). New flow confirms above or 402s below.
+      await loadRazorpay();
       if (!order?.orderId) throw new Error(order?.message || "Could not start payment");
 
       // 2) Open Razorpay checkout.
@@ -243,7 +256,13 @@ export default function RideDetailsPage() {
       });
       rzp.open();
     } catch (e) {
-      if (e.response?.data?.code === "ACTIVE_RIDE_EXISTS" || e.response?.data?.code === "ACTIVE_JOINED_RIDE_EXISTS") {
+      if (e.response?.data?.code === "FIND_PLAN_REQUIRED") {
+        // No active Find Ride plan → send them to buy it, then return here to
+        // book. SecurePayment reads findReturnRideId to come back to this ride.
+        try { localStorage.setItem("findReturnRideId", rideId); } catch (_e) {}
+        setReqMsg("");
+        navigate("/findrideplan");
+      } else if (e.response?.data?.code === "ACTIVE_RIDE_EXISTS" || e.response?.data?.code === "ACTIVE_JOINED_RIDE_EXISTS") {
         setReqMsg(e.response?.data?.message || "You have already started a ride. You cannot join another ride until your current ride is completed or cancelled.");
       } else if (e.response?.status === 409) {
         setMyReq({ status: "pending" });

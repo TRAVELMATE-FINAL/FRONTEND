@@ -73,6 +73,9 @@ function PlanCard({ p, featured }) {
         <div><div style={{ fontSize: 11, opacity: 0.8 }}>Purchased</div><div style={{ fontWeight: 700 }}>{fmtDate(p.purchaseDate)}</div></div>
         <div><div style={{ fontSize: 11, opacity: 0.8 }}>Starts</div><div style={{ fontWeight: 700 }}>{fmtDate(p.startDate)}</div></div>
         <div><div style={{ fontSize: 11, opacity: 0.8 }}>Expires</div><div style={{ fontWeight: 700 }}>{fmtDate(p.endDate)}</div></div>
+        {p.status === "active" && p.remainingLabel ? (
+          <div><div style={{ fontSize: 11, opacity: 0.8 }}>Remaining</div><div style={{ fontWeight: 700 }}>{p.remainingLabel}</div></div>
+        ) : null}
       </div>
     </div>
   );
